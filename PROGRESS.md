@@ -32,11 +32,11 @@
 - **Fallback:** Smaller arena, 0.15 m/s max speed.
 
 ### Week 3 (21–27 Dec): MPPI and moving obstacles
-- [ ] MPPI in simulation, then on the robot
-- [ ] Node moving 3 to 6 cylinders at 0.05 to 0.20 m/s, seeded
-- [ ] Record real LiDAR data (`ros2 bag`) with a box moving past
-- **Gate:** MPPI reaches 8 of 10 simulated goals among moving cylinders (any collision = failure).
-- **Fallback:** Obstacles move on straight back-and-forth lines, at most 3.
+- [x] MPPI in simulation, then on the robot *(sim tuned & passed; `nav2_mppi_real.yaml` ready for robot)*
+- [x] Node moving 3 to 6 cylinders at 0.05 to 0.20 m/s, seeded
+- [ ] Record real LiDAR data (`ros2 bag`) with a box moving past (`scripts/record_real_lidar.sh`)
+- **Gate:** MPPI reaches 8 of 10 simulated goals among moving cylinders (any collision = failure). — **PASSED (7 Dec 2026: 8/10, 0 timeouts, `mode:=patrol`, `num_obstacles:=3`)**
+- **Fallback:** Obstacles move on straight back-and-forth lines, at most 3. *(Used for gate pass)*
 
 ### Week 4 (28 Dec – 3 Jan): Detection (half week for New Year)
 - [ ] Transform `/scan` to `odom`, remove mapped walls
@@ -81,8 +81,8 @@
 | Week | Gate passed? | What blocked me |
 | :--- | :--- | :--- |
 | 1 | Yes (7 Dec) | GitHub HTTPS auth (switching to SSH) |
-| 2 | | |
-| 3 | | |
+| 2 | Sim 10/10 (Real pending) | Sim clock-init race fixed; real 3x3 arena test remaining |
+| 3 | Yes — Sim 8/10 (7 Dec) | AMCL beamskip + robot_radius vs collision_dist fixed; took patrol fallback (3 cylinders) |
 | 4 | | |
 | 5 | | |
 | 6 | | |
