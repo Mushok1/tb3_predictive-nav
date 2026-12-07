@@ -88,9 +88,18 @@ class GoalEvaluator(Node):
         self._min_clearance = float('inf')
         self._collision = False
 
+    def wait_for_clock(self, timeout_wall_sec: float = 10.0) -> None:
+        """Wait for /clock to become non-zero when use_sim_time is true."""
+        deadline = time.monotonic() + timeout_wall_sec
+        while rclpy.ok() and self.get_clock().now().nanoseconds == 0:
+            if time.monotonic() > deadline:
+                break
+            rclpy.spin_once(self, timeout_sec=0.05)
+
     def run_goal(self, x: float, y: float, yaw: float, timeout_sec: float) -> dict:
         if not self._client.wait_for_server(timeout_sec=15.0):
             raise RuntimeError('Nav2 navigate_to_pose action server not available.')
+        self.wait_for_clock()
 
         goal_msg = NavigateToPose.Goal()
         pose = PoseStamped()
