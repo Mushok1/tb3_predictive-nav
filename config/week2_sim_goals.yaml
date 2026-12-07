@@ -1,0 +1,13 @@
+# 10 collision-free navigation goals across worlds/arena_3x3.world
+# Each goal keeps >= 0.35 m clearance from walls and >= 0.45 m from fixed boxes.
+goals:
+  - {x:  1.10, y: -1.10, yaw:  1.57}
+  - {x:  1.10, y:  1.10, yaw:  3.14}
+  - {x: -1.10, y:  1.10, yaw: -1.57}
+  - {x:  0.00, y:  0.00, yaw:  0.00}
+  - {x:  1.10, y:  0.10, yaw:  1.57}
+  - {x: -0.05, y:  1.15, yaw:  3.14}
+  - {x: -1.15, y:  0.05, yaw: -1.57}
+  - {x:  0.00, y: -1.15, yaw:  0.00}
+  - {x:  1.10, y:  1.10, yaw: -2.35}
+  - {x: -1.10, y: -1.10, yaw:  0.00}

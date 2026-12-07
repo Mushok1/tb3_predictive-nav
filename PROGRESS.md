@@ -18,7 +18,7 @@
 - [x] Verify simulation opens and drives with keyboard (`turtlebot3_teleop`)
 - [x] Robot: charge, check Pi model, ROS version, LiDAR model (`LDS-01` or `LDS-02`)
 - [x] Laptop & Pi: same ROS distro, same Wi-Fi, same `ROS_DOMAIN_ID` (`30`), clocks synced
-- [ ] Public GitHub repo live & pushed (`tb3_predictive_nav`) — *set up SSH key & push*
+- [x] Public GitHub repo live & pushed (`tb3_predictive_nav`)
 - [ ] NU: email admissions (deadline, GPA, IELTS, GRE); book IELTS if needed
 - **Gate:** Drive the REAL robot by keyboard and see live `/scan` in RViz. — **PASSED (7 Dec 2026)**
 - **Fallback:** Reflash the SD card with the ROBOTIS Humble image.
