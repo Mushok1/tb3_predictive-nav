@@ -15,12 +15,12 @@
 
 ### Week 1 (7–13 Dec): Everything turns on
 - [x] Laptop: Ubuntu 22.04, ROS 2 Humble, TurtleBot3 packages
-- [ ] Verify simulation opens and drives with keyboard (`turtlebot3_teleop`)
-- [ ] Robot: charge, check Pi model, ROS version, LiDAR model (`LDS-01` or `LDS-02`)
-- [ ] Laptop & Pi: same ROS distro, same Wi-Fi, same `ROS_DOMAIN_ID` (`30`), clocks synced
-- [ ] Public GitHub repo live & pushed (`tb3_predictive_nav`)
+- [x] Verify simulation opens and drives with keyboard (`turtlebot3_teleop`)
+- [x] Robot: charge, check Pi model, ROS version, LiDAR model (`LDS-01` or `LDS-02`)
+- [x] Laptop & Pi: same ROS distro, same Wi-Fi, same `ROS_DOMAIN_ID` (`30`), clocks synced
+- [ ] Public GitHub repo live & pushed (`tb3_predictive_nav`) — *set up SSH key & push*
 - [ ] NU: email admissions (deadline, GPA, IELTS, GRE); book IELTS if needed
-- **Gate:** Drive the REAL robot by keyboard and see live `/scan` in RViz.
+- **Gate:** Drive the REAL robot by keyboard and see live `/scan` in RViz. — **PASSED (7 Dec 2026)**
 - **Fallback:** Reflash the SD card with the ROBOTIS Humble image.
 
 ### Week 2 (14–20 Dec): Fixed obstacles
@@ -80,7 +80,7 @@
 
 | Week | Gate passed? | What blocked me |
 | :--- | :--- | :--- |
-| 1 | | |
+| 1 | Yes (7 Dec) | GitHub HTTPS auth (switching to SSH) |
 | 2 | | |
 | 3 | | |
 | 4 | | |
