@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# ROS 2 / colcon
+build/
+install/
+log/
+
+# Large experiment data & recordings (keep CSV summaries tracked, ignore raw bags/videos)
+*.bag
+*.db3
+*.mcap
+*.mp4
+*.mkv
+*.avi
+bags/
+
+# OS / editors
+.DS_Store
+.vscode/
+*.swp

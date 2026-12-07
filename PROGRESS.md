@@ -1,0 +1,90 @@
+# 8-Week Plan Tracker (7 Dec 2026 – 31 Jan 2027)
+
+**Goal:** A real TurtleBot3 Burger reaches its goal among fixed and moving obstacles.  
+**Question:** Does predicting obstacle motion reduce collisions compared with reactive MPPI?
+
+## Rules
+1. ~10 hours/week: Tue 2h, Thu 2h, Sat 4h, Sun 2h.
+2. **Sunday gate check:** Passed = move on, even if the code is ugly.
+3. **Failed gate:** 2 more sessions, then take the fallback. Never slip a whole week.
+4. **Simulation first, then the robot.** Commit after every session.
+
+---
+
+## Weekly Checklist
+
+### Week 1 (7–13 Dec): Everything turns on
+- [x] Laptop: Ubuntu 22.04, ROS 2 Humble, TurtleBot3 packages
+- [ ] Verify simulation opens and drives with keyboard (`turtlebot3_teleop`)
+- [ ] Robot: charge, check Pi model, ROS version, LiDAR model (`LDS-01` or `LDS-02`)
+- [ ] Laptop & Pi: same ROS distro, same Wi-Fi, same `ROS_DOMAIN_ID` (`30`), clocks synced
+- [ ] Public GitHub repo live & pushed (`tb3_predictive_nav`)
+- [ ] NU: email admissions (deadline, GPA, IELTS, GRE); book IELTS if needed
+- **Gate:** Drive the REAL robot by keyboard and see live `/scan` in RViz.
+- **Fallback:** Reflash the SD card with the ROBOTIS Humble image.
+
+### Week 2 (14–20 Dec): Fixed obstacles
+- [ ] Map and navigate in simulation
+- [ ] Build real arena (~3 × 3 m, boxes taller than 25 cm so LiDAR sees them)
+- [ ] Map the arena, run Nav2 on laptop, only bringup on Pi
+- [ ] NU: ask two recommenders
+- **Gate:** Real robot reaches 8 of 10 goals with no collision.
+- **Fallback:** Smaller arena, 0.15 m/s max speed.
+
+### Week 3 (21–27 Dec): MPPI and moving obstacles
+- [ ] MPPI in simulation, then on the robot
+- [ ] Node moving 3 to 6 cylinders at 0.05 to 0.20 m/s, seeded
+- [ ] Record real LiDAR data (`ros2 bag`) with a box moving past
+- **Gate:** MPPI reaches 8 of 10 simulated goals among moving cylinders (any collision = failure).
+- **Fallback:** Obstacles move on straight back-and-forth lines, at most 3.
+
+### Week 4 (28 Dec – 3 Jan): Detection (half week for New Year)
+- [ ] Transform `/scan` to `odom`, remove mapped walls
+- [ ] DBSCAN clusters shown as markers in RViz
+- **Gate:** Moving cylinder gets one stable marker in simulation.
+- **Fallback:** One moving obstacle, simple distance threshold instead of DBSCAN.
+
+### Week 5 (4–10 Jan): Tracking
+- [ ] Nearest-neighbour matching and Kalman filter
+- [ ] Test on recorded real LiDAR data
+- [ ] Script: reset, send goal, log result to CSV
+- **Gate:** Simulated velocity error < 0.05 m/s, and 20 unattended trials produce a correct CSV.
+- **Fallback:** One moving obstacle only.
+
+### Week 6 (11–17 Jan): Prediction
+- [ ] Publish predicted points up to 2 s ahead
+- [ ] Costmap layer that expires old points
+- [ ] Tune on real robot (at least two sessions)
+- **Gate:** Ghost points vanish within 1 s, and 10 simulated runs finish. Freeze one version of the code for all Week 7 runs.
+- **Fallback:** Drop prediction; study becomes DWB vs MPPI.
+
+### Week 7 (18–24 Jan): All experiments
+- [ ] Sim (nights): 3 controllers × 4 scenarios × 50 runs = 600 runs (success, time, path length, min clearance; any collision = failure)
+- [ ] Real robot (days): MPPI vs MPPI + prediction (or DWB vs MPPI), 3 scenarios (fixed, moving, both) × 10 runs = 60 runs
+- [ ] Moving obstacle: box pulled by string along marked lines; spotter ready to stop; film everything
+- **Gate:** Complete simulation table, 60 logged real runs, usable video.
+- **Fallback:** 20 simulated and 5 real runs per case.
+
+### Week 8 (25–31 Jan): Publish
+- [ ] README: method, results, failures, how to run
+- [ ] 90-second video
+- [ ] CV lines with measured numbers
+- [ ] NU: draft statement of purpose
+- **Gate:** A friend understands the repo in 5 minutes.
+
+### 1–10 Feb: Buffer and NU application
+
+---
+
+## Gate Log
+
+| Week | Gate passed? | What blocked me |
+| :--- | :--- | :--- |
+| 1 | | |
+| 2 | | |
+| 3 | | |
+| 4 | | |
+| 5 | | |
+| 6 | | |
+| 7 | | |
+| 8 | | |
