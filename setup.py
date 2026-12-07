@@ -26,8 +26,8 @@ setup(
     entry_points={
         'console_scripts': [
             'goal_evaluator = tb3_predictive_nav.goal_evaluator:main',
-            # Nodes will be added here in Weeks 3-6:
-            # 'moving_obstacles = tb3_predictive_nav.moving_obstacles:main',
+            'moving_obstacles = tb3_predictive_nav.moving_obstacles:main',
+            # Nodes will be added here in Weeks 4-6:
             # 'obstacle_detector = tb3_predictive_nav.obstacle_detector:main',
             # 'obstacle_tracker = tb3_predictive_nav.obstacle_tracker:main',
             # 'obstacle_predictor = tb3_predictive_nav.obstacle_predictor:main',

@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Seeded moving-cylinder obstacle controller for Gazebo Classic (ROS 2 Humble).
+
+Spawns 3-6 kinematic cylinders (0.05-0.20 m/s) in the 3x3 m arena, moves them
+smoothly via /gazebo/set_entity_state, and publishes ground-truth poses/velocities
+for Week 4-5 detection and tracking evaluation.
+"""
+
+import json
+import math
+import random
+import time
+from dataclasses import dataclass
+from typing import List, Tuple
+
+import rclpy
+from gazebo_msgs.msg import EntityState
+from gazebo_msgs.srv import DeleteEntity, SetEntityState, SpawnEntity
+from rclpy.node import Node
+from std_msgs.msg import String
+from visualization_msgs.msg import Marker, MarkerArray
+
+# Matches worlds/arena_3x3.world interior bounds and fixed boxes
+ARENA_HALF = 1.50
+WALL_MARGIN = 0.08
+FIXED_BOXES: List[Tuple[float, float, float, float]] = [
+    (-0.45, 0.55, 0.32, 0.32),
+    (0.55, -0.45, 0.32, 0.32),
+    (0.55, 0.65, 0.28, 0.28),
+    (-0.55, -0.50, 0.28, 0.28),
+]
+
+# Clean back-and-forth patrol lanes (Week 3 fallback: straight lines, up to 3)
+PATROL_LANES = [
+    ((-1.05, 0.05), (1.05, 0.05)),   # horizontal middle corridor
+    ((0.00, -1.10), (0.00, 1.10)),   # vertical middle corridor
+    ((-1.05, 1.15), (1.05, 1.15)),   # north corridor
+    ((-1.05, -1.15), (1.05, -1.15)), # south corridor
+    ((1.12, -1.05), (1.12, 1.05)),   # east corridor
+    ((-1.12, -1.05), (-1.12, 1.05)), # west corridor
+]
+
+
+def make_cylinder_sdf(name: str, radius: float, height: float) -> str:
+    """Return a kinematic non-gravity SDF cylinder visible to Gazebo LiDAR."""
+    return f"""<?xml version="1.0"?>
+<sdf version="1.6">
+  <model name="{name}">
+    <static>false</static>
+    <link name="link">
+      <gravity>false</gravity>
+      <kinematic>true</kinematic>
+      <inertial>
+        <mass>1.0</mass>
+        <inertia>
+          <ixx>0.01</ixx><iyy>0.01</iyy><izz>0.01</izz>
+          <ixy>0.0</ixy><ixz>0.0</ixz><iyz>0.0</iyz>
+        </inertia>
+      </inertial>
+      <collision name="collision">
+        <geometry>
+          <cylinder>
+            <radius>{radius:.4f}</radius>
+            <length>{height:.4f}</length>
+          </cylinder>
+        </geometry>
+      </collision>
+      <visual name="visual">
+        <geometry>
+          <cylinder>
+            <radius>{radius:.4f}</radius>
+            <length>{height:.4f}</length>
+          </cylinder>
+        </geometry>
+        <material>
+          <ambient>0.85 0.15 0.15 1</ambient>
+          <diffuse>0.90 0.20 0.20 1</diffuse>
+        </material>
+      </visual>
+    </link>
+  </model>
+</sdf>
+"""
+
+
+@dataclass
+class CylinderObstacle:
+    name: str
+    x: float
+    y: float
+    vx: float
+    vy: float
+    radius: float
+    height: float
+    # Patrol endpoints (used only in 'patrol' mode)
+    p0: Tuple[float, float] = (0.0, 0.0)
+    p1: Tuple[float, float] = (0.0, 0.0)
+    speed: float = 0.10
+    direction: float = 1.0
+    t: float = 0.5
+
+
+class MovingObstaclesNode(Node):
+    def __init__(self) -> None:
+        super().__init__('moving_obstacles')
+
+        self.declare_parameter('num_obstacles', 4)
+        self.declare_parameter('min_speed', 0.05)
+        self.declare_parameter('max_speed', 0.20)
+        self.declare_parameter('seed', 42)
+        self.declare_parameter('mode', 'bounce')  # 'bounce' or 'patrol'
+        self.declare_parameter('include_fixed_boxes', True)
+        self.declare_parameter('cylinder_radius', 0.10)
+        self.declare_parameter('cylinder_height', 0.40)
+        self.declare_parameter('update_rate', 20.0)
+        self.declare_parameter('robot_spawn_x', -1.10)
+        self.declare_parameter('robot_spawn_y', -1.10)
+
+        self.num_obstacles = int(self.get_parameter('num_obstacles').value)
+        self.min_speed = float(self.get_parameter('min_speed').value)
+        self.max_speed = float(self.get_parameter('max_speed').value)
+        self.seed = int(self.get_parameter('seed').value)
+        self.mode = str(self.get_parameter('mode').value).strip().lower()
+        self.include_fixed_boxes = bool(self.get_parameter('include_fixed_boxes').value)
+        self.radius = float(self.get_parameter('cylinder_radius').value)
+        self.height = float(self.get_parameter('cylinder_height').value)
+        self.update_rate = float(self.get_parameter('update_rate').value)
+        self.robot_spawn = (
+            float(self.get_parameter('robot_spawn_x').value),
+            float(self.get_parameter('robot_spawn_y').value),
+        )
+
+        self.fixed_boxes = FIXED_BOXES if self.include_fixed_boxes else []
+        self.rng = random.Random(self.seed)
+
+        self.gt_pub = self.create_publisher(String, '/sim_obstacles/ground_truth', 10)
+        self.marker_pub = self.create_publisher(MarkerArray, '/sim_obstacles/markers', 10)
+
+        self.spawn_cli = self.create_client(SpawnEntity, '/spawn_entity')
+        self.delete_cli = self.create_client(DeleteEntity, '/delete_entity')
+        self.set_state_cli = self._connect_set_state_client()
+
+        self.obstacles: List[CylinderObstacle] = self._init_obstacles()
+        self._spawned_names: List[str] = []
+        self._spawn_all()
+
+        self._last_time = None
+        self.timer = self.create_timer(1.0 / self.update_rate, self._step)
+        self.get_logger().info(
+            f'Moving {len(self.obstacles)} cylinders | mode={self.mode} | '
+            f'speed=[{self.min_speed:.2f}, {self.max_speed:.2f}] m/s | seed={self.seed}'
+        )
+
+    def _connect_set_state_client(self):
+        candidates = ['/gazebo/set_entity_state', '/set_entity_state']
+        for _ in range(30):
+            for srv_name in candidates:
+                cli = self.create_client(SetEntityState, srv_name)
+                if cli.wait_for_service(timeout_sec=0.5):
+                    self.get_logger().info(f'Connected to {srv_name}')
+                    return cli
+        raise RuntimeError(
+            'Could not connect to /gazebo/set_entity_state or /set_entity_state. '
+            'Ensure arena_3x3.world loads libgazebo_ros_state.so.'
+        )
+
+    def _point_clear(self, x: float, y: float, existing: List[CylinderObstacle]) -> bool:
+        limit = ARENA_HALF - self.radius - WALL_MARGIN
+        if abs(x) > limit or abs(y) > limit:
+            return False
+        # Keep clear of robot initial spawn so trial never starts in collision
+        if math.hypot(x - self.robot_spawn[0], y - self.robot_spawn[1]) < 0.70:
+            return False
+        # Keep clear of fixed boxes
+        pad = self.radius + 0.08
+        for cx, cy, sx, sy in self.fixed_boxes:
+            if abs(x - cx) < (sx / 2.0 + pad) and abs(y - cy) < (sy / 2.0 + pad):
+                return False
+        # Keep clear of other cylinders
+        for obs in existing:
+            if math.hypot(x - obs.x, y - obs.y) < (2.0 * self.radius + 0.25):
+                return False
+        return True
+
+    def _init_obstacles(self) -> List[CylinderObstacle]:
+        obstacles: List[CylinderObstacle] = []
+        if self.mode == 'patrol':
+            lanes = list(PATROL_LANES)
+            self.rng.shuffle(lanes)
+            count = min(self.num_obstacles, len(lanes))
+            for i in range(count):
+                p0, p1 = lanes[i]
+                speed = self.rng.uniform(self.min_speed, self.max_speed)
+                t = self.rng.uniform(0.25, 0.75)
+                direction = 1.0 if self.rng.random() < 0.5 else -1.0
+                x = p0[0] + t * (p1[0] - p0[0])
+                y = p0[1] + t * (p1[1] - p0[1])
+                dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+                length = max(math.hypot(dx, dy), 1e-6)
+                vx = direction * speed * (dx / length)
+                vy = direction * speed * (dy / length)
+                obstacles.append(
+                    CylinderObstacle(
+                        name=f'dyn_obs_{i}',
+                        x=x, y=y, vx=vx, vy=vy,
+                        radius=self.radius, height=self.height,
+                        p0=p0, p1=p1, speed=speed, direction=direction, t=t,
+                    )
+                )
+            return obstacles
+
+        # Default: 'bounce' mode
+        limit = ARENA_HALF - self.radius - WALL_MARGIN
+        for i in range(self.num_obstacles):
+            placed = False
+            for _ in range(500):
+                x = self.rng.uniform(-limit, limit)
+                y = self.rng.uniform(-limit, limit)
+                if self._point_clear(x, y, obstacles):
+                    speed = self.rng.uniform(self.min_speed, self.max_speed)
+                    angle = self.rng.uniform(0.0, 2.0 * math.pi)
+                    obstacles.append(
+                        CylinderObstacle(
+                            name=f'dyn_obs_{i}',
+                            x=x, y=y,
+                            vx=speed * math.cos(angle),
+                            vy=speed * math.sin(angle),
+                            radius=self.radius, height=self.height,
+                            speed=speed,
+                        )
+                    )
+                    placed = True
+                    break
+            if not placed:
+                self.get_logger().warn(f'Could not place dyn_obs_{i} without overlap; skipping.')
+        return obstacles
+
+    def _spawn_all(self) -> None:
+        if not self.spawn_cli.wait_for_service(timeout_sec=15.0):
+            raise RuntimeError('Gazebo /spawn_entity service not available.')
+
+        for obs in self.obstacles:
+            # Delete stale obstacle of same name if a previous run crashed
+            if self.delete_cli.wait_for_service(timeout_sec=1.0):
+                del_req = DeleteEntity.Request()
+                del_req.name = obs.name
+                fut = self.delete_cli.call_async(del_req)
+                rclpy.spin_until_future_complete(self, fut, timeout_sec=1.5)
+
+            req = SpawnEntity.Request()
+            req.name = obs.name
+            req.xml = make_cylinder_sdf(obs.name, obs.radius, obs.height)
+            req.initial_pose.position.x = obs.x
+            req.initial_pose.position.y = obs.y
+            req.initial_pose.position.z = obs.height / 2.0
+            req.initial_pose.orientation.w = 1.0
+            req.reference_frame = 'world'
+
+            fut = self.spawn_cli.call_async(req)
+            rclpy.spin_until_future_complete(self, fut, timeout_sec=5.0)
+            res = fut.result()
+            if res is not None and res.success:
+                self._spawned_names.append(obs.name)
+            else:
+                msg = res.status_message if res else 'timeout'
+                self.get_logger().warn(f'Spawn {obs.name} status: {msg}')
+
+    def cleanup(self) -> None:
+        if not self._spawned_names:
+            return
+        if not self.delete_cli.wait_for_service(timeout_sec=2.0):
+            return
+        for name in self._spawned_names:
+            req = DeleteEntity.Request()
+            req.name = name
+            fut = self.delete_cli.call_async(req)
+            deadline = time.monotonic() + 1.0
+            while rclpy.ok() and not fut.done() and time.monotonic() < deadline:
+                rclpy.spin_once(self, timeout_sec=0.05)
+
+    def _step_patrol(self, obs: CylinderObstacle, dt: float) -> None:
+        dx = obs.p1[0] - obs.p0[0]
+        dy = obs.p1[1] - obs.p0[1]
+        length = max(math.hypot(dx, dy), 1e-6)
+        obs.t += obs.direction * (obs.speed * dt) / length
+        if obs.t >= 1.0:
+            obs.t = 1.0
+            obs.direction = -1.0
+        elif obs.t <= 0.0:
+            obs.t = 0.0
+            obs.direction = 1.0
+        obs.x = obs.p0[0] + obs.t * dx
+        obs.y = obs.p0[1] + obs.t * dy
+        obs.vx = obs.direction * obs.speed * (dx / length)
+        obs.vy = obs.direction * obs.speed * (dy / length)
+
+    def _step_bounce(self, obs: CylinderObstacle, dt: float) -> None:
+        obs.x += obs.vx * dt
+        obs.y += obs.vy * dt
+
+        limit = ARENA_HALF - obs.radius - WALL_MARGIN
+        if obs.x > limit:
+            obs.x = limit
+            obs.vx = -abs(obs.vx)
+        elif obs.x < -limit:
+            obs.x = -limit
+            obs.vx = abs(obs.vx)
+
+        if obs.y > limit:
+            obs.y = limit
+            obs.vy = -abs(obs.vy)
+        elif obs.y < -limit:
+            obs.y = -limit
+            obs.vy = abs(obs.vy)
+
+        # Elastic reflection off fixed box bounding boxes
+        pad = obs.radius + 0.04
+        for cx, cy, sx, sy in self.fixed_boxes:
+            hx = sx / 2.0 + pad
+            hy = sy / 2.0 + pad
+            dx = obs.x - cx
+            dy = obs.y - cy
+            if abs(dx) < hx and abs(dy) < hy:
+                pen_x = hx - abs(dx)
+                pen_y = hy - abs(dy)
+                if pen_x < pen_y:
+                    obs.x = cx + (hx if dx >= 0 else -hx)
+                    obs.vx = abs(obs.vx) if dx >= 0 else -abs(obs.vx)
+                else:
+                    obs.y = cy + (hy if dy >= 0 else -hy)
+                    obs.vy = abs(obs.vy) if dy >= 0 else -abs(obs.vy)
+
+    def _resolve_pair_bounces(self) -> None:
+        min_sep = 2.0 * self.radius + 0.04
+        n = len(self.obstacles)
+        for i in range(n):
+            for j in range(i + 1, n):
+                a = self.obstacles[i]
+                b = self.obstacles[j]
+                dx = b.x - a.x
+                dy = b.y - a.y
+                dist = math.hypot(dx, dy)
+                if 1e-6 < dist < min_sep:
+                    nx, ny = dx / dist, dy / dist
+                    overlap = 0.5 * (min_sep - dist)
+                    a.x -= nx * overlap
+                    a.y -= ny * overlap
+                    b.x += nx * overlap
+                    b.y += ny * overlap
+                    # Reflect relative velocity along contact normal
+                    rvn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
+                    if rvn < 0.0:
+                        a.vx += rvn * nx
+                        a.vy += rvn * ny
+                        b.vx -= rvn * nx
+                        b.vy -= rvn * ny
+
+    def _step(self) -> None:
+        now = self.get_clock().now()
+        if now.nanoseconds == 0:
+            return
+        if self._last_time is None:
+            self._last_time = now
+            return
+
+        dt = (now - self._last_time).nanoseconds * 1e-9
+        self._last_time = now
+        if dt <= 0.0 or dt > 0.5:
+            return
+
+        for obs in self.obstacles:
+            if self.mode == 'patrol':
+                self._step_patrol(obs, dt)
+            else:
+                self._step_bounce(obs, dt)
+
+        if self.mode == 'bounce':
+            self._resolve_pair_bounces()
+
+        # Update Gazebo entity states (non-blocking)
+        for obs in self.obstacles:
+            req = SetEntityState.Request()
+            st = EntityState()
+            st.name = obs.name
+            st.pose.position.x = obs.x
+            st.pose.position.y = obs.y
+            st.pose.position.z = obs.height / 2.0
+            st.pose.orientation.w = 1.0
+            st.twist.linear.x = obs.vx
+            st.twist.linear.y = obs.vy
+            st.reference_frame = 'world'
+            req.state = st
+            self.set_state_cli.call_async(req)
+
+        self._publish_ground_truth(now)
+
+    def _publish_ground_truth(self, now) -> None:
+        stamp = now.to_msg()
+        payload = {
+            'stamp_sec': now.nanoseconds * 1e-9,
+            'frame_id': 'map',
+            'obstacles': [
+                {
+                    'id': obs.name,
+                    'x': round(obs.x, 4),
+                    'y': round(obs.y, 4),
+                    'vx': round(obs.vx, 4),
+                    'vy': round(obs.vy, 4),
+                    'radius': obs.radius,
+                }
+                for obs in self.obstacles
+            ],
+        }
+        gt_msg = String()
+        gt_msg.data = json.dumps(payload)
+        self.gt_pub.publish(gt_msg)
+
+        markers = MarkerArray()
+        for idx, obs in enumerate(self.obstacles):
+            cyl = Marker()
+            cyl.header.frame_id = 'map'
+            cyl.header.stamp = stamp
+            cyl.ns = 'gt_cylinders'
+            cyl.id = idx
+            cyl.type = Marker.CYLINDER
+            cyl.action = Marker.ADD
+            cyl.pose.position.x = obs.x
+            cyl.pose.position.y = obs.y
+            cyl.pose.position.z = obs.height / 2.0
+            cyl.pose.orientation.w = 1.0
+            cyl.scale.x = 2.0 * obs.radius
+            cyl.scale.y = 2.0 * obs.radius
+            cyl.scale.z = obs.height
+            cyl.color.r = 1.0
+            cyl.color.g = 0.2
+            cyl.color.b = 0.2
+            cyl.color.a = 0.55
+            markers.markers.append(cyl)
+
+            arrow = Marker()
+            arrow.header.frame_id = 'map'
+            arrow.header.stamp = stamp
+            arrow.ns = 'gt_velocity'
+            arrow.id = idx
+            arrow.type = Marker.ARROW
+            arrow.action = Marker.ADD
+            arrow.pose.position.x = obs.x
+            arrow.pose.position.y = obs.y
+            arrow.pose.position.z = obs.height + 0.05
+            yaw = math.atan2(obs.vy, obs.vx)
+            arrow.pose.orientation.z = math.sin(yaw / 2.0)
+            arrow.pose.orientation.w = math.cos(yaw / 2.0)
+            speed = math.hypot(obs.vx, obs.vy)
+            arrow.scale.x = max(speed * 2.0, 0.05)  # 2 s velocity projection arrow
+            arrow.scale.y = 0.04
+            arrow.scale.z = 0.04
+            arrow.color.r = 1.0
+            arrow.color.g = 0.85
+            arrow.color.b = 0.0
+            arrow.color.a = 0.9
+            markers.markers.append(arrow)
+
+        self.marker_pub.publish(markers)
+
+
+def main(args=None) -> None:
+    rclpy.init(args=args)
+    node = MovingObstaclesNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.cleanup()
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

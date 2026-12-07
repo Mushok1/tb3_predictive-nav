@@ -10,14 +10,14 @@ ORIGIN_Y = -2.0
 WIDTH = 80
 HEIGHT = 80
 
-# Occupied rectangles: (cx, cy, sx, sy) matching arena_3x3.world
-OBSTACLES = [
-    # Walls
+WALLS = [
     (0.0, 1.55, 3.20, 0.10),
     (0.0, -1.55, 3.20, 0.10),
     (1.55, 0.0, 0.10, 3.00),
     (-1.55, 0.0, 0.10, 3.00),
-    # Fixed boxes
+]
+
+FIXED_BOXES = [
     (-0.45, 0.55, 0.32, 0.32),
     (0.55, -0.45, 0.32, 0.32),
     (0.55, 0.65, 0.28, 0.28),
@@ -25,22 +25,13 @@ OBSTACLES = [
 ]
 
 
-def is_occupied(x: float, y: float) -> bool:
-    for cx, cy, sx, sy in OBSTACLES:
-        if abs(x - cx) <= sx / 2.0 and abs(y - cy) <= sy / 2.0:
-            return True
-    return False
+def write_map(out_dir: Path, name: str, obstacles: list) -> None:
+    def is_occupied(x: float, y: float) -> bool:
+        for cx, cy, sx, sy in obstacles:
+            if abs(x - cx) <= sx / 2.0 and abs(y - cy) <= sy / 2.0:
+                return True
+        return False
 
-
-def is_inside_arena(x: float, y: float) -> bool:
-    return abs(x) <= 1.55 and abs(y) <= 1.55
-
-
-def main() -> None:
-    out_dir = Path(__file__).resolve().parent.parent / 'maps'
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    # PGM binary (P5): row 0 is TOP (max y), row HEIGHT-1 is BOTTOM (min y)
     pixels = bytearray(WIDTH * HEIGHT)
     for row in range(HEIGHT):
         y = ORIGIN_Y + (HEIGHT - 1 - row + 0.5) * RESOLUTION
@@ -49,19 +40,19 @@ def main() -> None:
             idx = row * WIDTH + col
             if is_occupied(x, y):
                 pixels[idx] = 0      # occupied (black)
-            elif is_inside_arena(x, y):
+            elif abs(x) <= 1.55 and abs(y) <= 1.55:
                 pixels[idx] = 254    # free (white)
             else:
                 pixels[idx] = 205    # unknown outside walls (gray)
 
-    pgm_path = out_dir / 'arena_3x3.pgm'
+    pgm_path = out_dir / f'{name}.pgm'
     with pgm_path.open('wb') as f:
         f.write(f'P5\n{WIDTH} {HEIGHT}\n255\n'.encode('ascii'))
         f.write(pixels)
 
-    yaml_path = out_dir / 'arena_3x3.yaml'
+    yaml_path = out_dir / f'{name}.yaml'
     yaml_path.write_text(
-        'image: arena_3x3.pgm\n'
+        f'image: {name}.pgm\n'
         'mode: trinary\n'
         f'resolution: {RESOLUTION}\n'
         f'origin: [{ORIGIN_X}, {ORIGIN_Y}, 0.0]\n'
@@ -71,6 +62,13 @@ def main() -> None:
         encoding='utf-8',
     )
     print(f'Wrote {pgm_path} and {yaml_path}')
+
+
+def main() -> None:
+    out_dir = Path(__file__).resolve().parent.parent / 'maps'
+    out_dir.mkdir(parents=True, exist_ok=True)
+    write_map(out_dir, 'arena_3x3', WALLS + FIXED_BOXES)
+    write_map(out_dir, 'arena_3x3_open', WALLS)
 
 
 if __name__ == '__main__':

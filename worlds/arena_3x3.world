@@ -14,6 +14,14 @@
       <shadows>false</shadows>
     </scene>
 
+    <!-- Expose /gazebo/set_entity_state and /gazebo/get_entity_state for dynamic obstacles -->
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros>
+        <namespace>/gazebo</namespace>
+      </ros>
+      <update_rate>20.0</update_rate>
+    </plugin>
+
     <gui fullscreen="0">
       <camera name="user_camera">
         <pose>0.0 -3.4 4.2 0 0.85 1.57</pose>
