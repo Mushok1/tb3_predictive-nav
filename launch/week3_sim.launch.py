@@ -1,81 +1,120 @@
 #!/usr/bin/env python3
-"""All-in-one Week 3 launch: 3x3 arena + Nav2 MPPI + seeded moving cylinders."""
+"""All-in-one Week 3 launch: 3x3 arena + Nav2 (MPPI or DWB) + seeded moving cylinders."""
 
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+    TimerAction,
+)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from launch_ros.parameter_descriptions import ParameterValue
+
+
+def _launch_setup(context, *args, **kwargs):
+    pkg_self = get_package_share_directory('tb3_predictive_nav')
+
+    scenario = LaunchConfiguration('scenario').perform(context).strip().lower()
+    controller = LaunchConfiguration('controller').perform(context).strip().lower()
+    gui = LaunchConfiguration('gui').perform(context)
+    rviz = LaunchConfiguration('rviz').perform(context)
+    num_obstacles = int(LaunchConfiguration('num_obstacles').perform(context))
+    seed = int(LaunchConfiguration('seed').perform(context))
+    mode = LaunchConfiguration('mode').perform(context).strip().lower()
+    min_speed = float(LaunchConfiguration('min_speed').perform(context))
+    max_speed = float(LaunchConfiguration('max_speed').perform(context))
+
+    if scenario == 'moving':
+        world = os.path.join(pkg_self, 'worlds', 'arena_3x3_open.world')
+        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3_open.yaml')
+        include_fixed_boxes = False
+    else:
+        # 'both' (fixed + moving) or 'fixed'
+        world = os.path.join(pkg_self, 'worlds', 'arena_3x3.world')
+        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
+        include_fixed_boxes = True
+        if scenario == 'fixed':
+            num_obstacles = 0
+
+    params_override = LaunchConfiguration('params_file').perform(context).strip()
+    if params_override:
+        params_file = params_override
+    elif controller == 'dwb':
+        params_file = os.path.join(pkg_self, 'config', 'nav2_dwb.yaml')
+    else:
+        params_file = os.path.join(pkg_self, 'config', 'nav2_mppi.yaml')
+
+    actions = [
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_self, 'launch', 'sim_arena.launch.py')
+            ),
+            launch_arguments={
+                'use_sim_time': 'true',
+                'gui': gui,
+                'world': world,
+            }.items(),
+        ),
+        TimerAction(
+            period=3.0,
+            actions=[
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(
+                        os.path.join(pkg_self, 'launch', 'nav2.launch.py')
+                    ),
+                    launch_arguments={
+                        'use_sim_time': 'true',
+                        'map': map_yaml,
+                        'params_file': params_file,
+                        'rviz': rviz,
+                    }.items(),
+                )
+            ],
+        ),
+    ]
+
+    if num_obstacles > 0:
+        actions.append(
+            TimerAction(
+                period=5.0,
+                actions=[
+                    Node(
+                        package='tb3_predictive_nav',
+                        executable='moving_obstacles',
+                        name='moving_obstacles',
+                        output='screen',
+                        parameters=[{
+                            'use_sim_time': True,
+                            'num_obstacles': num_obstacles,
+                            'seed': seed,
+                            'mode': mode,
+                            'min_speed': min_speed,
+                            'max_speed': max_speed,
+                            'include_fixed_boxes': include_fixed_boxes,
+                        }],
+                    )
+                ],
+            )
+        )
+
+    return actions
 
 
 def generate_launch_description():
-    pkg_self = get_package_share_directory('tb3_predictive_nav')
-
-    gui = LaunchConfiguration('gui')
-    rviz = LaunchConfiguration('rviz')
-    world = LaunchConfiguration('world')
-    map_yaml = LaunchConfiguration('map')
-    params_file = LaunchConfiguration('params_file')
-    num_obstacles = LaunchConfiguration('num_obstacles')
-    seed = LaunchConfiguration('seed')
-    mode = LaunchConfiguration('mode')
-    min_speed = LaunchConfiguration('min_speed')
-    max_speed = LaunchConfiguration('max_speed')
-    include_fixed_boxes = LaunchConfiguration('include_fixed_boxes')
-
-    default_world = os.path.join(pkg_self, 'worlds', 'arena_3x3.world')
-    default_map = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
-    default_params = os.path.join(pkg_self, 'config', 'nav2_mppi.yaml')
-
-    sim_cmd = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pkg_self, 'launch', 'sim_arena.launch.py')
-        ),
-        launch_arguments={
-            'use_sim_time': 'true',
-            'gui': gui,
-            'world': world,
-        }.items(),
-    )
-
-    nav2_cmd = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pkg_self, 'launch', 'nav2.launch.py')
-        ),
-        launch_arguments={
-            'use_sim_time': 'true',
-            'map': map_yaml,
-            'params_file': params_file,
-            'rviz': rviz,
-        }.items(),
-    )
-
-    moving_obstacles_node = Node(
-        package='tb3_predictive_nav',
-        executable='moving_obstacles',
-        name='moving_obstacles',
-        output='screen',
-        parameters=[{
-            'use_sim_time': True,
-            'num_obstacles': ParameterValue(num_obstacles, value_type=int),
-            'seed': ParameterValue(seed, value_type=int),
-            'mode': mode,
-            'min_speed': ParameterValue(min_speed, value_type=float),
-            'max_speed': ParameterValue(max_speed, value_type=float),
-            'include_fixed_boxes': ParameterValue(include_fixed_boxes, value_type=bool),
-        }],
-    )
-
     return LaunchDescription([
+        DeclareLaunchArgument('scenario', default_value='moving',
+                              description="'moving' (open 3x3 + cylinders), 'both' (fixed boxes + cylinders), or 'fixed'"),
+        DeclareLaunchArgument('controller', default_value='mppi',
+                              description="'mppi' or 'dwb'"),
+        DeclareLaunchArgument('params_file', default_value='',
+                              description='Optional explicit Nav2 YAML path overriding controller arg'),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
-        DeclareLaunchArgument('world', default_value=default_world),
-        DeclareLaunchArgument('map', default_value=default_map),
-        DeclareLaunchArgument('params_file', default_value=default_params),
         DeclareLaunchArgument('num_obstacles', default_value='4',
                               description='Number of moving cylinders (3 to 6; fallback <= 3)'),
         DeclareLaunchArgument('seed', default_value='42'),
@@ -83,9 +122,5 @@ def generate_launch_description():
                               description="'bounce' (default) or 'patrol' (Week 3 fallback)"),
         DeclareLaunchArgument('min_speed', default_value='0.05'),
         DeclareLaunchArgument('max_speed', default_value='0.20'),
-        DeclareLaunchArgument('include_fixed_boxes', default_value='true'),
-        sim_cmd,
-        # Delay Nav2 and obstacle spawner slightly so Gazebo services are up
-        TimerAction(period=3.0, actions=[nav2_cmd]),
-        TimerAction(period=5.0, actions=[moving_obstacles_node]),
+        OpaqueFunction(function=_launch_setup),
     ])

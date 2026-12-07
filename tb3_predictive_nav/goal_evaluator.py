@@ -232,9 +232,12 @@ def main(args=None) -> None:
             settle_end = time.monotonic() + 0.5
             while rclpy.ok() and time.monotonic() < settle_end:
                 rclpy.spin_once(node, timeout_sec=0.05)
+    except KeyboardInterrupt:
+        pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
     if rows:
         fieldnames = list(rows[0].keys())
