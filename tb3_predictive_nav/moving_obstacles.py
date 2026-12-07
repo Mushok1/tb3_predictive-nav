@@ -30,16 +30,24 @@ FIXED_BOXES: List[Tuple[float, float, float, float]] = [
     (-0.55, -0.50, 0.28, 0.28),
 ]
 
-# Clean back-and-forth patrol lanes (Week 3 fallback: straight lines, up to 3)
-# Placed in interior crossing lanes so cylinders actively cross robot paths
-# without sweeping directly on top of perimeter goal coordinates (±1.10..1.15).
-PATROL_LANES = [
+# Patrol lanes for open arena (no fixed boxes): interior crossing lanes
+PATROL_LANES_OPEN = [
     ((-0.80,  0.00), (0.80,  0.00)),  # horizontal center
     (( 0.00, -0.80), (0.00,  0.80)),  # vertical center
     ((-0.80,  0.55), (0.80,  0.55)),  # upper-mid horizontal
     ((-0.80, -0.55), (0.80, -0.55)),  # lower-mid horizontal
     (( 0.55, -0.80), (0.55,  0.80)),  # right-mid vertical
     ((-0.55, -0.80), (-0.55, 0.80)),  # left-mid vertical
+]
+
+# Patrol lanes for arena_3x3 (with 4 fixed boxes): strictly in clear corridors (>= 0.33 m from boxes)
+PATROL_LANES_BOTH = [
+    ((-0.90,  0.02), (0.90,  0.02)),  # horizontal center corridor
+    (( 0.05, -0.90), (0.05,  0.90)),  # vertical center corridor
+    ((-0.75, -1.05), (0.75, -1.05)),  # south corridor
+    ((-0.75,  1.12), (0.75,  1.12)),  # north corridor
+    (( 1.05, -0.75), (1.05,  0.75)),  # east corridor
+    ((-1.05, -0.75), (-1.05, 0.75)),  # west corridor
 ]
 
 
@@ -187,7 +195,7 @@ class MovingObstaclesNode(Node):
     def _init_obstacles(self) -> List[CylinderObstacle]:
         obstacles: List[CylinderObstacle] = []
         if self.mode == 'patrol':
-            lanes = list(PATROL_LANES)
+            lanes = list(PATROL_LANES_BOTH if self.include_fixed_boxes else PATROL_LANES_OPEN)
             self.rng.shuffle(lanes)
             count = min(self.num_obstacles, len(lanes))
             for i in range(count):

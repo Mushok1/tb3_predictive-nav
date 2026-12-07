@@ -28,8 +28,9 @@ setup(
             'goal_evaluator = tb3_predictive_nav.goal_evaluator:main',
             'moving_obstacles = tb3_predictive_nav.moving_obstacles:main',
             'obstacle_detector = tb3_predictive_nav.obstacle_detector:main',
-            # Nodes will be added here in Weeks 5-6:
-            # 'obstacle_tracker = tb3_predictive_nav.obstacle_tracker:main',
+            'obstacle_tracker = tb3_predictive_nav.obstacle_tracker:main',
+            'eval_tracker_velocity = tb3_predictive_nav.eval_tracker_velocity:main',
+            # Node will be added in Week 6:
             # 'obstacle_predictor = tb3_predictive_nav.obstacle_predictor:main',
         ],
     },

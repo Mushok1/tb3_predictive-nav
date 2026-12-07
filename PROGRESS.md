@@ -39,10 +39,10 @@
 - **Fallback:** Obstacles move on straight back-and-forth lines, at most 3. *(Used for gate pass)*
 
 ### Week 4 (28 Dec – 3 Jan): Detection (half week for New Year)
-- [ ] Transform `/scan` to `odom`, remove mapped walls
-- [ ] DBSCAN clusters shown as markers in RViz
-- **Gate:** Moving cylinder gets one stable marker in simulation.
-- **Fallback:** One moving obstacle, simple distance threshold instead of DBSCAN.
+- [x] Transform `/scan` to `odom`, remove mapped walls
+- [x] DBSCAN clusters shown as markers in RViz
+- **Gate:** Moving cylinder gets one stable marker in simulation. — **PASSED (7 Dec 2026: 0 wall/box false positives, 1 stable 6–8 pt cluster tracking smoothly)**
+- **Fallback:** One moving obstacle, simple distance threshold instead of DBSCAN. *(Not needed; DBSCAN works cleanly)*
 
 ### Week 5 (4–10 Jan): Tracking
 - [ ] Nearest-neighbour matching and Kalman filter
@@ -83,7 +83,7 @@
 | 1 | Yes (7 Dec) | GitHub HTTPS auth (switching to SSH) |
 | 2 | Sim 10/10 (Real pending) | Sim clock-init race fixed; real 3x3 arena test remaining |
 | 3 | Yes — Sim 8/10 (7 Dec) | AMCL beamskip + robot_radius vs collision_dist fixed; took patrol fallback (3 cylinders) |
-| 4 | | |
+| 4 | Yes (7 Dec) | Fixed patrol lane clipping through fixed box in `scenario:=both` |
 | 5 | | |
 | 6 | | |
 | 7 | | |

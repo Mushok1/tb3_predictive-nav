@@ -295,6 +295,8 @@ def main(args=None) -> None:
                         help='LiDAR range (m) below which a collision is recorded (default: 0.125)')
     parser.add_argument('--timeout', type=float, default=60.0,
                         help='Per-goal timeout in seconds (default: 60.0)')
+    parser.add_argument('--num-trials', type=int, default=0,
+                        help='Total trials to run (0 = run goals list once; >0 cycles list to N trials)')
     parser.add_argument('--interactive', action='store_true',
                         help='Wait for Enter before each goal (recommended on real robot)')
     parser.add_argument('--no-sim-reset', action='store_true',
@@ -303,7 +305,11 @@ def main(args=None) -> None:
 
     with open(parsed.goals, 'r', encoding='utf-8') as f:
         data = yaml.safe_load(f)
-    goals = data['goals']
+    base_goals = data['goals']
+    if parsed.num_trials > 0:
+        goals = [base_goals[i % len(base_goals)] for i in range(parsed.num_trials)]
+    else:
+        goals = base_goals
 
     if parsed.out:
         out_path = Path(parsed.out)
