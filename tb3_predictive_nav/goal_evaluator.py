@@ -293,8 +293,8 @@ def main(args=None) -> None:
     parser.add_argument('--out', default='', help='Output CSV path (default: results/eval_<timestamp>.csv)')
     parser.add_argument('--collision-dist', type=float, default=0.125,
                         help='LiDAR range (m) below which a collision is recorded (default: 0.125)')
-    parser.add_argument('--timeout', type=float, default=45.0,
-                        help='Per-goal timeout in seconds (default: 45.0)')
+    parser.add_argument('--timeout', type=float, default=60.0,
+                        help='Per-goal timeout in seconds (default: 60.0)')
     parser.add_argument('--interactive', action='store_true',
                         help='Wait for Enter before each goal (recommended on real robot)')
     parser.add_argument('--no-sim-reset', action='store_true',
