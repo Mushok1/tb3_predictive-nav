@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Sequential Nav2 goal evaluator for Week 2 (10-goal gate) and beyond.
+"""Sequential Nav2 goal evaluator for Weeks 2-7 (with sim auto-reset & collision abort).
 
 Sends NavigateToPose goals from a YAML list, tracks elapsed time, odom path length,
-and minimum LiDAR clearance, flags any collision (min_clearance < collision_dist),
+and minimum LiDAR clearance, immediately stops on any collision (min_clearance < collision_dist),
+resets the simulated robot upright after a collision/failure so trials stay independent,
 and writes a per-trial CSV summary.
 """
 
@@ -18,8 +19,11 @@ import yaml
 import rclpy
 from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_share_directory
-from geometry_msgs.msg import PoseStamped
+from gazebo_msgs.msg import EntityState
+from gazebo_msgs.srv import SetEntityState
+from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from nav2_msgs.action import NavigateToPose
+from nav2_msgs.srv import ClearEntireCostmap
 from nav_msgs.msg import Odometry
 from rclpy.action import ActionClient
 from rclpy.node import Node
@@ -43,10 +47,17 @@ def yaw_to_quaternion(yaw: float):
 
 
 class GoalEvaluator(Node):
-    def __init__(self, collision_dist: float):
+    def __init__(self, collision_dist: float, stop_on_collision: bool = True):
         super().__init__('goal_evaluator')
         self.collision_dist = collision_dist
+        self.stop_on_collision = stop_on_collision
         self._client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
+        self._cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self._init_pose_pub = self.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10)
+        self._clear_local_cli = self.create_client(
+            ClearEntireCostmap, '/local_costmap/clear_entirely_local_costmap'
+        )
+        self._set_state_cli = self.create_client(SetEntityState, '/gazebo/set_entity_state')
 
         self._tracking = False
         self._prev_xy = None
@@ -88,6 +99,14 @@ class GoalEvaluator(Node):
         self._min_clearance = float('inf')
         self._collision = False
 
+    def _stop_robot(self) -> None:
+        self._cmd_vel_pub.publish(Twist())
+
+    def spin_wait(self, seconds: float) -> None:
+        deadline = time.monotonic() + seconds
+        while rclpy.ok() and time.monotonic() < deadline:
+            rclpy.spin_once(self, timeout_sec=0.05)
+
     def wait_for_clock(self, timeout_wall_sec: float = 10.0) -> None:
         """Wait for /clock to become non-zero when use_sim_time is true."""
         deadline = time.monotonic() + timeout_wall_sec
@@ -95,6 +114,56 @@ class GoalEvaluator(Node):
             if time.monotonic() > deadline:
                 break
             rclpy.spin_once(self, timeout_sec=0.05)
+
+    def reset_sim_robot(self, x: float, y: float, yaw: float = 0.0) -> None:
+        """Reset TurtleBot3 Burger upright in Gazebo, sync AMCL /initialpose, and clear local costmap."""
+        self._stop_robot()
+        if not self._set_state_cli.wait_for_service(timeout_sec=2.0):
+            return
+
+        req = SetEntityState.Request()
+        st = EntityState()
+        st.name = os.environ.get('TURTLEBOT3_MODEL', 'burger')
+        st.pose.position.x = float(x)
+        st.pose.position.y = float(y)
+        st.pose.position.z = 0.01
+        qx, qy, qz, qw = yaw_to_quaternion(float(yaw))
+        st.pose.orientation.x = qx
+        st.pose.orientation.y = qy
+        st.pose.orientation.z = qz
+        st.pose.orientation.w = qw
+        st.reference_frame = 'world'
+        req.state = st
+        fut = self._set_state_cli.call_async(req)
+        deadline = time.monotonic() + 2.0
+        while rclpy.ok() and not fut.done() and time.monotonic() < deadline:
+            rclpy.spin_once(self, timeout_sec=0.05)
+
+        self._stop_robot()
+        # Sync AMCL estimate to the reset pose
+        init_msg = PoseWithCovarianceStamped()
+        init_msg.header.frame_id = 'map'
+        init_msg.header.stamp = self.get_clock().now().to_msg()
+        init_msg.pose.pose.position.x = float(x)
+        init_msg.pose.pose.position.y = float(y)
+        init_msg.pose.pose.orientation.x = qx
+        init_msg.pose.pose.orientation.y = qy
+        init_msg.pose.pose.orientation.z = qz
+        init_msg.pose.pose.orientation.w = qw
+        init_msg.pose.covariance[0] = 0.05
+        init_msg.pose.covariance[7] = 0.05
+        init_msg.pose.covariance[35] = 0.05
+        for _ in range(3):
+            self._init_pose_pub.publish(init_msg)
+            self.spin_wait(0.15)
+
+        if self._clear_local_cli.wait_for_service(timeout_sec=1.0):
+            clr_fut = self._clear_local_cli.call_async(ClearEntireCostmap.Request())
+            deadline = time.monotonic() + 1.5
+            while rclpy.ok() and not clr_fut.done() and time.monotonic() < deadline:
+                rclpy.spin_once(self, timeout_sec=0.05)
+
+        self.spin_wait(1.0)
 
     def run_goal(self, x: float, y: float, yaw: float, timeout_sec: float) -> dict:
         if not self._client.wait_for_server(timeout_sec=15.0):
@@ -137,15 +206,27 @@ class GoalEvaluator(Node):
 
         result_future = goal_handle.get_result_async()
         timed_out = False
+        aborted_collision = False
         while rclpy.ok() and not result_future.done():
             rclpy.spin_once(self, timeout_sec=0.05)
+            if self.stop_on_collision and self._collision:
+                aborted_collision = True
+                cancel_future = goal_handle.cancel_goal_async()
+                cancel_deadline = time.monotonic() + 2.0
+                while rclpy.ok() and not cancel_future.done() and time.monotonic() < cancel_deadline:
+                    rclpy.spin_once(self, timeout_sec=0.05)
+                self._stop_robot()
+                break
+
             elapsed_sim = (self.get_clock().now() - start_time).nanoseconds * 1e-9
             elapsed_wall = time.monotonic() - wall_start
             if elapsed_sim > timeout_sec or elapsed_wall > max(timeout_sec * 3.0, 90.0):
                 timed_out = True
                 cancel_future = goal_handle.cancel_goal_async()
-                while rclpy.ok() and not cancel_future.done():
+                cancel_deadline = time.monotonic() + 2.0
+                while rclpy.ok() and not cancel_future.done() and time.monotonic() < cancel_deadline:
                     rclpy.spin_once(self, timeout_sec=0.05)
+                self._stop_robot()
                 break
 
         self._tracking = False
@@ -153,7 +234,9 @@ class GoalEvaluator(Node):
         if elapsed_sec <= 0.0:
             elapsed_sec = time.monotonic() - wall_start
 
-        if timed_out:
+        if aborted_collision:
+            status_str = 'COLLISION'
+        elif timed_out:
             status_str = 'TIMEOUT'
         else:
             res = result_future.result()
@@ -189,6 +272,8 @@ def main(args=None) -> None:
                         help='Per-goal timeout in seconds (default: 45.0)')
     parser.add_argument('--interactive', action='store_true',
                         help='Wait for Enter before each goal (recommended on real robot)')
+    parser.add_argument('--no-sim-reset', action='store_true',
+                        help='Disable automatic Gazebo robot reset after collision/failure')
     parsed, ros_args = parser.parse_known_args()
 
     with open(parsed.goals, 'r', encoding='utf-8') as f:
@@ -199,16 +284,19 @@ def main(args=None) -> None:
         out_path = Path(parsed.out)
     else:
         ts = datetime.now().strftime('%Y%m%d_%H%M%S')
-        out_path = Path.home() / 'turtlebot3_ws' / 'src' / 'tb3_predictive_nav' / 'results' / f'week2_eval_{ts}.csv'
+        out_path = Path.home() / 'turtlebot3_ws' / 'src' / 'tb3_predictive_nav' / 'results' / f'eval_{ts}.csv'
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     rclpy.init(args=ros_args)
-    node = GoalEvaluator(collision_dist=parsed.collision_dist)
+    node = GoalEvaluator(collision_dist=parsed.collision_dist, stop_on_collision=True)
+    use_sim_time = bool(node.get_parameter('use_sim_time').value)
+    do_sim_reset = use_sim_time and (not parsed.no_sim_reset)
 
     rows = []
     try:
         node.get_logger().info(
-            f'Starting {len(goals)} goals from {parsed.goals} (collision_dist={parsed.collision_dist} m)'
+            f'Starting {len(goals)} goals from {parsed.goals} '
+            f'(collision_dist={parsed.collision_dist} m, sim_reset={do_sim_reset})'
         )
         for idx, g in enumerate(goals, start=1):
             if parsed.interactive:
@@ -228,10 +316,18 @@ def main(args=None) -> None:
                 f'coll={row["collision"]} t={row["elapsed_sec"]:.1f}s '
                 f'len={row["path_length_m"]:.2f}m min_clr={row["min_clearance_m"]:.3f}m'
             )
-            # Brief settle pause so Nav2 action server completes cancel/cleanup cleanly
-            settle_end = time.monotonic() + 0.5
-            while rclpy.ok() and time.monotonic() < settle_end:
-                rclpy.spin_once(node, timeout_sec=0.05)
+
+            # Keep trials independent in simulation: if collision/failure occurred, reset Burger upright
+            if do_sim_reset and (not row['success']) and idx < len(goals):
+                next_g = goals[idx]
+                if math.hypot(next_g['x'] - (-1.10), next_g['y'] - (-1.10)) > 0.8:
+                    rx, ry, ryaw = -1.10, -1.10, 0.0
+                else:
+                    rx, ry, ryaw = 1.10, 1.10, 3.14
+                node.get_logger().info(f'Resetting robot upright to ({rx:.2f}, {ry:.2f}) before Goal {idx + 1}...')
+                node.reset_sim_robot(rx, ry, ryaw)
+            else:
+                node.spin_wait(0.5)
     except KeyboardInterrupt:
         pass
     finally:
