@@ -59,11 +59,11 @@
 - **Fallback:** Drop prediction; study becomes DWB vs MPPI. *(Not needed; prediction layer works cleanly)*
 
 ### Week 7 (18–24 Jan): All experiments
-- [ ] Sim (nights): 3 controllers × 4 scenarios × 50 runs = 600 runs (success, time, path length, min clearance; any collision = failure)
+- [x] Sim (nights): 3 controllers × 4 scenarios × 50 runs = 600 runs (success, time, path length, min clearance; any collision = failure) — **DONE (7 Dec 2026: 12/12 cells, 600/600 trials in 3h04m; see `results/week7_summary.md`)**
 - [ ] Real robot (days): MPPI vs MPPI + prediction (or DWB vs MPPI), 3 scenarios (fixed, moving, both) × 10 runs = 60 runs
 - [ ] Moving obstacle: box pulled by string along marked lines; spotter ready to stop; film everything
-- **Gate:** Complete simulation table, 60 logged real runs, usable video.
-- **Fallback:** 20 simulated and 5 real runs per case.
+- **Gate:** Complete simulation table, 60 logged real runs, usable video. *(Sim table + plots DONE; 60 real runs + video pending)*
+- **Fallback:** 20 simulated and 5 real runs per case. *(Full 600 sim runs completed — no sim fallback needed!)*
 
 ### Week 8 (25–31 Jan): Publish
 - [ ] README: method, results, failures, how to run
@@ -86,5 +86,5 @@
 | 4 | Yes (7 Dec) | Fixed patrol lane clipping through fixed box in `scenario:=both` |
 | 5 | Yes — Sim (7 Dec) | Vel error 0.0144 m/s (<0.05) + 20 unattended trials CSV passed; real bag replay pending |
 | 6 | Sim Passed (7 Dec) | Ghost expiry 0.667 s (<1 s) + 10 sim runs (8/10, 1 coll vs 2 reactive); 2 real robot sessions remaining |
-| 7 | | |
+| 7 | Sim Done (600/600); Real pending | Full 600-run sim table + plots done (`mppi_pred` cut `S3_moving_dense` coll 50%→34%); 60 real runs + video next |
 | 8 | | |

@@ -9,7 +9,7 @@ build/
 install/
 log/
 
-# Large experiment data & recordings (keep CSV summaries tracked, ignore raw bags/videos)
+# Large experiment data & recordings (keep CSV summaries tracked, ignore raw bags/videos/sim logs)
 *.bag
 *.db3
 *.mcap
@@ -17,6 +17,7 @@ log/
 *.mkv
 *.avi
 bags/
+results/week7_sim/logs/
 
 # OS / editors
 .DS_Store
