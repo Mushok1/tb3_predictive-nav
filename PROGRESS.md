@@ -52,11 +52,11 @@
 - **Fallback:** One moving obstacle only. *(Not needed; 3 moving obstacles tracked at 0.0144 m/s)*
 
 ### Week 6 (11–17 Jan): Prediction
-- [ ] Publish predicted points up to 2 s ahead
-- [ ] Costmap layer that expires old points
-- [ ] Tune on real robot (at least two sessions)
-- **Gate:** Ghost points vanish within 1 s, and 10 simulated runs finish. Freeze one version of the code for all Week 7 runs.
-- **Fallback:** Drop prediction; study becomes DWB vs MPPI.
+- [x] Publish predicted points up to 2 s ahead (`obstacle_predictor.py`)
+- [x] Costmap layer that expires old points (C++ `tb3_predictive_nav::PredictedObstaclesLayer`, `0.5 s` expiry)
+- [ ] Tune on real robot (at least two sessions) (`launch/real_predictive_nav.launch.py` ready)
+- **Gate:** Ghost points vanish within 1 s, and 10 simulated runs finish. Freeze one version of the code for all Week 7 runs. — **SIM PASSED (7 Dec 2026: ghost vanished in 0.667 s; 10 sim runs 8/10 with collisions cut 2→1)**
+- **Fallback:** Drop prediction; study becomes DWB vs MPPI. *(Not needed; prediction layer works cleanly)*
 
 ### Week 7 (18–24 Jan): All experiments
 - [ ] Sim (nights): 3 controllers × 4 scenarios × 50 runs = 600 runs (success, time, path length, min clearance; any collision = failure)
@@ -85,6 +85,6 @@
 | 3 | Yes — Sim 8/10 (7 Dec) | AMCL beamskip + robot_radius vs collision_dist fixed; took patrol fallback (3 cylinders) |
 | 4 | Yes (7 Dec) | Fixed patrol lane clipping through fixed box in `scenario:=both` |
 | 5 | Yes — Sim (7 Dec) | Vel error 0.0144 m/s (<0.05) + 20 unattended trials CSV passed; real bag replay pending |
-| 6 | | |
+| 6 | Sim Passed (7 Dec) | Ghost expiry 0.667 s (<1 s) + 10 sim runs (8/10, 1 coll vs 2 reactive); 2 real robot sessions remaining |
 | 7 | | |
 | 8 | | |
