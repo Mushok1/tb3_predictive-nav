@@ -31,13 +31,14 @@ FIXED_BOXES: List[Tuple[float, float, float, float]] = [
 ]
 
 # Clean back-and-forth patrol lanes (Week 3 fallback: straight lines, up to 3)
+# Sweep across interior corridors without parking directly on perimeter goal coordinates.
 PATROL_LANES = [
-    ((-1.05, 0.05), (1.05, 0.05)),   # horizontal middle corridor
-    ((0.00, -1.10), (0.00, 1.10)),   # vertical middle corridor
-    ((-1.05, 1.15), (1.05, 1.15)),   # north corridor
-    ((-1.05, -1.15), (1.05, -1.15)), # south corridor
-    ((1.12, -1.05), (1.12, 1.05)),   # east corridor
-    ((-1.12, -1.05), (-1.12, 1.05)), # west corridor
+    ((-0.85, 0.05), (0.85, 0.05)),   # horizontal middle corridor
+    ((0.00, -0.85), (0.00, 0.85)),   # vertical middle corridor
+    ((-0.85, 1.05), (0.85, 1.05)),   # north corridor
+    ((-0.85, -1.05), (0.85, -1.05)), # south corridor
+    ((1.05, -0.85), (1.05, 0.85)),   # east corridor
+    ((-1.05, -0.85), (-1.05, 0.85)), # west corridor
 ]
 
 
