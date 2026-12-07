@@ -63,6 +63,7 @@ class GoalEvaluator(Node):
         self._prev_xy = None
         self._path_length = 0.0
         self._min_clearance = float('inf')
+        self._latest_scan_min = float('inf')
         self._collision = False
         self._amcl_xy = None
 
@@ -87,16 +88,19 @@ class GoalEvaluator(Node):
         self._prev_xy = (x, y)
 
     def _scan_cb(self, msg: LaserScan) -> None:
-        if not self._tracking:
-            return
         r_min = max(msg.range_min, 0.05)
         r_max = msg.range_max if msg.range_max > 0.0 else 10.0
+        scan_min = float('inf')
         for r in msg.ranges:
-            if math.isfinite(r) and r_min <= r <= r_max:
-                if r < self._min_clearance:
-                    self._min_clearance = r
-                if r < self.collision_dist:
-                    self._collision = True
+            if math.isfinite(r) and r_min <= r <= r_max and r < scan_min:
+                scan_min = r
+        self._latest_scan_min = scan_min
+        if not self._tracking:
+            return
+        if scan_min < self._min_clearance:
+            self._min_clearance = scan_min
+        if scan_min < self.collision_dist:
+            self._collision = True
 
     def _reset_metrics(self) -> None:
         self._prev_xy = None
@@ -181,6 +185,10 @@ class GoalEvaluator(Node):
                 rclpy.spin_once(self, timeout_sec=0.05)
 
         self.spin_wait(0.8)
+        # Wait until no moving cylinder is right on top of the spawn corner before next trial
+        clear_deadline = time.monotonic() + 8.0
+        while rclpy.ok() and self._latest_scan_min < 0.35 and time.monotonic() < clear_deadline:
+            rclpy.spin_once(self, timeout_sec=0.05)
 
     def run_goal(self, x: float, y: float, yaw: float, timeout_sec: float) -> dict:
         if not self._client.wait_for_server(timeout_sec=15.0):
@@ -283,8 +291,8 @@ def main(args=None) -> None:
     parser = argparse.ArgumentParser(description='Run sequential Nav2 goals and log metrics to CSV.')
     parser.add_argument('--goals', default=default_goals_path(), help='Path to YAML goals file')
     parser.add_argument('--out', default='', help='Output CSV path (default: results/eval_<timestamp>.csv)')
-    parser.add_argument('--collision-dist', type=float, default=0.135,
-                        help='LiDAR range (m) below which a collision is recorded (default: 0.135)')
+    parser.add_argument('--collision-dist', type=float, default=0.125,
+                        help='LiDAR range (m) below which a collision is recorded (default: 0.125)')
     parser.add_argument('--timeout', type=float, default=45.0,
                         help='Per-goal timeout in seconds (default: 45.0)')
     parser.add_argument('--interactive', action='store_true',
