@@ -4,16 +4,16 @@
 amcl:
   ros__parameters:
     use_sim_time: True
-    alpha1: 0.2
-    alpha2: 0.2
-    alpha3: 0.2
-    alpha4: 0.2
-    alpha5: 0.2
+    alpha1: 0.05
+    alpha2: 0.05
+    alpha3: 0.05
+    alpha4: 0.05
+    alpha5: 0.05
     base_frame_id: "base_footprint"
-    beam_skip_distance: 0.5
+    beam_skip_distance: 0.25
     beam_skip_error_threshold: 0.9
     beam_skip_threshold: 0.3
-    do_beamskip: false
+    do_beamskip: true
     global_frame_id: "map"
     lambda_short: 0.1
     laser_likelihood_max_dist: 2.0
@@ -243,6 +243,7 @@ local_costmap:
           max_obstacle_height: 2.0
           clearing: True
           marking: True
+          inf_is_valid: True
           data_type: "LaserScan"
           raytrace_max_range: 3.5
           raytrace_min_range: 0.12
