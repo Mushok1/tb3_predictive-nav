@@ -64,9 +64,14 @@ class GoalEvaluator(Node):
         self._path_length = 0.0
         self._min_clearance = float('inf')
         self._collision = False
+        self._amcl_xy = None
 
         self.create_subscription(Odometry, '/odom', self._odom_cb, 20)
         self.create_subscription(LaserScan, '/scan', self._scan_cb, qos_profile_sensor_data)
+        self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self._amcl_cb, 10)
+
+    def _amcl_cb(self, msg: PoseWithCovarianceStamped) -> None:
+        self._amcl_xy = (msg.pose.pose.position.x, msg.pose.pose.position.y)
 
     def _odom_cb(self, msg: Odometry) -> None:
         if not self._tracking:
@@ -138,24 +143,36 @@ class GoalEvaluator(Node):
         deadline = time.monotonic() + 2.0
         while rclpy.ok() and not fut.done() and time.monotonic() < deadline:
             rclpy.spin_once(self, timeout_sec=0.05)
+        res = fut.result()
+        if res is None or not res.success:
+            self.get_logger().warn(f'set_entity_state({st.name}) failed or timed out!')
 
         self._stop_robot()
-        # Sync AMCL estimate to the reset pose
+        self.spin_wait(0.3)
+
+        # Publish /initialpose with zero stamp (latest TF) so AMCL never drops it for TF extrapolation,
+        # and wait until /amcl_pose confirms localization at the reset pose.
         init_msg = PoseWithCovarianceStamped()
         init_msg.header.frame_id = 'map'
-        init_msg.header.stamp = self.get_clock().now().to_msg()
+        # Leave stamp at (0, 0) intentionally so AMCL uses latest odom TF!
         init_msg.pose.pose.position.x = float(x)
         init_msg.pose.pose.position.y = float(y)
         init_msg.pose.pose.orientation.x = qx
         init_msg.pose.pose.orientation.y = qy
         init_msg.pose.pose.orientation.z = qz
         init_msg.pose.pose.orientation.w = qw
-        init_msg.pose.covariance[0] = 0.05
-        init_msg.pose.covariance[7] = 0.05
-        init_msg.pose.covariance[35] = 0.05
-        for _ in range(3):
+        init_msg.pose.covariance[0] = 0.02
+        init_msg.pose.covariance[7] = 0.02
+        init_msg.pose.covariance[35] = 0.02
+
+        self._amcl_xy = None
+        for _ in range(10):
             self._init_pose_pub.publish(init_msg)
-            self.spin_wait(0.15)
+            self.spin_wait(0.25)
+            if self._amcl_xy is not None:
+                err = math.hypot(self._amcl_xy[0] - x, self._amcl_xy[1] - y)
+                if err < 0.25:
+                    break
 
         if self._clear_local_cli.wait_for_service(timeout_sec=1.0):
             clr_fut = self._clear_local_cli.call_async(ClearEntireCostmap.Request())
@@ -163,7 +180,7 @@ class GoalEvaluator(Node):
             while rclpy.ok() and not clr_fut.done() and time.monotonic() < deadline:
                 rclpy.spin_once(self, timeout_sec=0.05)
 
-        self.spin_wait(1.0)
+        self.spin_wait(0.8)
 
     def run_goal(self, x: float, y: float, yaw: float, timeout_sec: float) -> dict:
         if not self._client.wait_for_server(timeout_sec=15.0):
