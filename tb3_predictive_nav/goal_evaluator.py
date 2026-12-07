@@ -228,6 +228,10 @@ def main(args=None) -> None:
                 f'coll={row["collision"]} t={row["elapsed_sec"]:.1f}s '
                 f'len={row["path_length_m"]:.2f}m min_clr={row["min_clearance_m"]:.3f}m'
             )
+            # Brief settle pause so Nav2 action server completes cancel/cleanup cleanly
+            settle_end = time.monotonic() + 0.5
+            while rclpy.ok() and time.monotonic() < settle_end:
+                rclpy.spin_once(node, timeout_sec=0.05)
     finally:
         node.destroy_node()
         rclpy.shutdown()

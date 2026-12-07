@@ -22,7 +22,7 @@ from visualization_msgs.msg import Marker, MarkerArray
 
 # Matches worlds/arena_3x3.world interior bounds and fixed boxes
 ARENA_HALF = 1.50
-WALL_MARGIN = 0.08
+WALL_MARGIN = 0.22
 FIXED_BOXES: List[Tuple[float, float, float, float]] = [
     (-0.45, 0.55, 0.32, 0.32),
     (0.55, -0.45, 0.32, 0.32),
@@ -110,7 +110,7 @@ class MovingObstaclesNode(Node):
         self.declare_parameter('seed', 42)
         self.declare_parameter('mode', 'bounce')  # 'bounce' or 'patrol'
         self.declare_parameter('include_fixed_boxes', True)
-        self.declare_parameter('cylinder_radius', 0.10)
+        self.declare_parameter('cylinder_radius', 0.08)
         self.declare_parameter('cylinder_height', 0.40)
         self.declare_parameter('update_rate', 20.0)
         self.declare_parameter('robot_spawn_x', -1.10)

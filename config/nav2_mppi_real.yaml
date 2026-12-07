@@ -129,21 +129,21 @@ controller_server:
     general_goal_checker:
       stateful: True
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.15
-      yaw_goal_tolerance: 0.35
+      xy_goal_tolerance: 0.18
+      yaw_goal_tolerance: 0.50
 
     FollowPath:
       plugin: "nav2_mppi_controller::MPPIController"
       time_steps: 40
       model_dt: 0.05
-      batch_size: 1000
-      vx_std: 0.08
+      batch_size: 800
+      vx_std: 0.10
       vy_std: 0.0
-      wz_std: 0.35
+      wz_std: 0.45
       vx_max: 0.18
-      vx_min: -0.06
+      vx_min: -0.08
       vy_max: 0.0
-      wz_max: 1.0
+      wz_max: 1.2
       iteration_count: 1
       prune_distance: 1.2
       transform_tolerance: 0.3
@@ -171,47 +171,47 @@ controller_server:
       GoalCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 5.0
-        threshold_to_consider: 1.0
+        cost_weight: 10.0
+        threshold_to_consider: 1.4
       GoalAngleCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 3.0
+        cost_weight: 2.5
         threshold_to_consider: 0.4
       PreferForwardCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 4.0
-        threshold_to_consider: 0.4
+        cost_weight: 5.0
+        threshold_to_consider: 0.5
       CostCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 7.0
+        cost_weight: 4.5
         critical_cost: 300.0
         consider_footprint: false
         collision_cost: 1000000.0
-        near_goal_distance: 0.4
+        near_goal_distance: 0.45
       PathAlignCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 10.0
+        cost_weight: 4.5
         max_path_occupancy_ratio: 0.05
         trajectory_point_step: 3
-        threshold_to_consider: 0.4
+        threshold_to_consider: 0.5
         offset_from_furthest: 12
         use_path_orientations: false
       PathFollowCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 5.0
+        cost_weight: 8.0
         offset_from_furthest: 5
-        threshold_to_consider: 1.0
+        threshold_to_consider: 1.4
       PathAngleCritic:
         enabled: true
         cost_power: 1
         cost_weight: 2.0
         offset_from_furthest: 4
-        threshold_to_consider: 0.4
+        threshold_to_consider: 0.5
         max_angle_to_furthest: 1.0
         forward_preference: true
 
@@ -245,14 +245,14 @@ local_costmap:
           obstacle_min_range: 0.12
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.32
+        cost_scaling_factor: 5.5
+        inflation_radius: 0.27
       always_send_full_costmap: True
 
 global_costmap:
   global_costmap:
     ros__parameters:
-      update_frequency: 2.0
+      update_frequency: 1.0
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_link
@@ -260,28 +260,14 @@ global_costmap:
       robot_radius: 0.12
       resolution: 0.05
       track_unknown_space: true
-      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      plugins: ["static_layer", "inflation_layer"]
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
-      obstacle_layer:
-        plugin: "nav2_costmap_2d::ObstacleLayer"
-        enabled: True
-        observation_sources: scan
-        scan:
-          topic: /scan
-          max_obstacle_height: 2.0
-          clearing: True
-          marking: True
-          data_type: "LaserScan"
-          raytrace_max_range: 3.5
-          raytrace_min_range: 0.12
-          obstacle_max_range: 3.0
-          obstacle_min_range: 0.12
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.32
+        cost_scaling_factor: 5.5
+        inflation_radius: 0.27
       always_send_full_costmap: True
 
 map_server:
