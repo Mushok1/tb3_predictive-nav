@@ -1,0 +1,10 @@
+<library path="tb3_predictive_costmap_layer">
+  <class name="tb3_predictive_nav::PredictedObstaclesLayer"
+         type="tb3_predictive_nav::PredictedObstaclesLayer"
+         base_class_type="nav2_costmap_2d::Layer">
+    <description>
+      Nav2 Costmap2D layer that paints time-decayed predicted future obstacle positions
+      and automatically expires stale points within point_expiry_sec (&lt; 1 s).
+    </description>
+  </class>
+</library>

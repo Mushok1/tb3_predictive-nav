@@ -375,9 +375,10 @@ def main(args=None) -> None:
 
         passed = sum(1 for r in rows if r['success'])
         collisions = sum(1 for r in rows if r['collision'])
+        rate = 100.0 * passed / len(rows)
         print('\n' + '=' * 60)
-        print(f'Summary: {passed}/{len(rows)} succeeded | collisions: {collisions}')
-        print(f'Gate (>= 8/10 no collision): {"PASSED" if passed >= 8 and len(rows) >= 10 else "NOT YET"}')
+        print(f'Summary: {passed}/{len(rows)} succeeded ({rate:.1f}%) | collisions: {collisions}')
+        print(f'Gate (>= 80% no collision): {"PASSED" if (passed / len(rows)) >= 0.8 and len(rows) >= 10 else "NOT YET"}')
         print(f'CSV saved: {out_path}')
         print('=' * 60)
 

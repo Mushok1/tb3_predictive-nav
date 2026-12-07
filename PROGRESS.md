@@ -45,11 +45,11 @@
 - **Fallback:** One moving obstacle, simple distance threshold instead of DBSCAN. *(Not needed; DBSCAN works cleanly)*
 
 ### Week 5 (4–10 Jan): Tracking
-- [ ] Nearest-neighbour matching and Kalman filter
-- [ ] Test on recorded real LiDAR data
-- [ ] Script: reset, send goal, log result to CSV
-- **Gate:** Simulated velocity error < 0.05 m/s, and 20 unattended trials produce a correct CSV.
-- **Fallback:** One moving obstacle only.
+- [x] Nearest-neighbour matching and Kalman filter
+- [ ] Test on recorded real LiDAR data (`launch/bag_tracker.launch.py` ready for real bag)
+- [x] Script: reset, send goal, log result to CSV
+- **Gate:** Simulated velocity error < 0.05 m/s, and 20 unattended trials produce a correct CSV. — **PASSED (7 Dec 2026: mean vel error = 0.0144 m/s, median = 0.0055 m/s; 20 unattended trials CSV verified)**
+- **Fallback:** One moving obstacle only. *(Not needed; 3 moving obstacles tracked at 0.0144 m/s)*
 
 ### Week 6 (11–17 Jan): Prediction
 - [ ] Publish predicted points up to 2 s ahead
@@ -84,7 +84,7 @@
 | 2 | Sim 10/10 (Real pending) | Sim clock-init race fixed; real 3x3 arena test remaining |
 | 3 | Yes — Sim 8/10 (7 Dec) | AMCL beamskip + robot_radius vs collision_dist fixed; took patrol fallback (3 cylinders) |
 | 4 | Yes (7 Dec) | Fixed patrol lane clipping through fixed box in `scenario:=both` |
-| 5 | | |
+| 5 | Yes — Sim (7 Dec) | Vel error 0.0144 m/s (<0.05) + 20 unattended trials CSV passed; real bag replay pending |
 | 6 | | |
 | 7 | | |
 | 8 | | |
