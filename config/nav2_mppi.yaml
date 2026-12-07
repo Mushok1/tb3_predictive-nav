@@ -146,7 +146,7 @@ controller_server:
       vy_std: 0.0
       wz_std: 0.50
       vx_max: 0.22
-      vx_min: -0.10
+      vx_min: -0.15
       vy_max: 0.0
       wz_max: 1.8
       iteration_count: 1
@@ -186,16 +186,16 @@ controller_server:
       PreferForwardCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 5.0
+        cost_weight: 2.5
         threshold_to_consider: 0.5
       CostCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 3.81
+        cost_weight: 4.8
         critical_cost: 300.0
         consider_footprint: false
         collision_cost: 1000000.0
-        near_goal_distance: 0.45
+        near_goal_distance: 0.25
       PathAlignCritic:
         enabled: true
         cost_power: 1
@@ -250,8 +250,8 @@ local_costmap:
           obstacle_min_range: 0.12
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 6.0
-        inflation_radius: 0.25
+        cost_scaling_factor: 5.0
+        inflation_radius: 0.27
       always_send_full_costmap: True
 
 global_costmap:
@@ -358,7 +358,7 @@ velocity_smoother:
     scale_velocities: False
     feedback: "OPEN_LOOP"
     max_velocity: [0.22, 0.0, 1.8]
-    min_velocity: [-0.10, 0.0, -1.8]
+    min_velocity: [-0.15, 0.0, -1.8]
     max_accel: [2.5, 0.0, 3.2]
     max_decel: [-2.5, 0.0, -3.2]
     odom_topic: "odom"
