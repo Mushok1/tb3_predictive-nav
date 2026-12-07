@@ -64,14 +64,17 @@ SCENARIOS: Dict[str, Dict[str, str]] = {
 ALL_CONTROLLERS = ['dwb', 'mppi', 'mppi_pred']
 
 
-def count_csv_rows(path: Path) -> int:
+def count_valid_csv_rows(path: Path) -> int:
+    """Count completed trials excluding infrastructure-startup REJECTED failures."""
     if not path.exists():
         return 0
     try:
         with path.open('r', encoding='utf-8') as f:
-            reader = csv.reader(f)
-            rows = list(reader)
-        return max(0, len(rows) - 1)  # exclude header
+            rows = list(csv.DictReader(f))
+        if not rows:
+            return 0
+        non_rejected = [r for r in rows if r.get('nav2_status', '').strip() != 'REJECTED']
+        return len(non_rejected)
     except Exception:
         return 0
 
@@ -125,6 +128,7 @@ def terminate_group(proc: subprocess.Popen) -> None:
 
 def cleanup_stray_gazebo() -> None:
     subprocess.run(['pkill', '-9', '-f', 'gzserver'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(['pkill', '-9', '-f', 'gzclient'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.5)
 
 
@@ -137,6 +141,8 @@ def run_cell(
     warmup_sec: float,
     timeout_per_goal: float,
 ) -> bool:
+    # Ensure no leftover Gazebo from a previous terminal blocks port 11345
+    cleanup_stray_gazebo()
     sc_cfg = SCENARIOS[scenario_name]
     launch_cmd = build_launch_cmd(controller, sc_cfg)
     eval_cmd = [
@@ -166,9 +172,9 @@ def run_cell(
 
         print(f'>>> [{controller} | {scenario_name}] Running {runs} trials -> {out_csv.name}', flush=True)
         eval_res = subprocess.run(eval_cmd)
-        done_rows = count_csv_rows(out_csv)
+        done_rows = count_valid_csv_rows(out_csv)
         ok = (eval_res.returncode == 0) and (done_rows >= runs)
-        print(f'<<< [{controller} | {scenario_name}] Completed {done_rows}/{runs} rows (ok={ok})', flush=True)
+        print(f'<<< [{controller} | {scenario_name}] Completed {done_rows}/{runs} valid rows (ok={ok})', flush=True)
         return ok
     finally:
         terminate_group(sim_proc)
@@ -209,9 +215,9 @@ def main() -> None:
         for sc in args.scenarios:
             for ctrl in args.controllers:
                 csv_path = out_dir / f'{ctrl}__{sc}.csv'
-                existing = count_csv_rows(csv_path)
+                existing = count_valid_csv_rows(csv_path)
                 if (not args.force) and existing >= args.runs_per_case:
-                    print(f'[SKIP] {ctrl} | {sc} already has {existing}/{args.runs_per_case} rows.')
+                    print(f'[SKIP] {ctrl} | {sc} already has {existing}/{args.runs_per_case} valid rows.')
                     completed += 1
                     continue
 
@@ -224,6 +230,17 @@ def main() -> None:
                     warmup_sec=args.warmup_sec,
                     timeout_per_goal=args.timeout,
                 )
+                if not ok:
+                    print(f'[RETRY] Retrying {ctrl} | {sc} once after cleanup...', flush=True)
+                    ok = run_cell(
+                        controller=ctrl,
+                        scenario_name=sc,
+                        runs=args.runs_per_case,
+                        out_csv=csv_path,
+                        log_dir=log_dir,
+                        warmup_sec=args.warmup_sec + 4.0,
+                        timeout_per_goal=args.timeout,
+                    )
                 if ok:
                     completed += 1
     except KeyboardInterrupt:
