@@ -14,7 +14,7 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     pkg_slam = get_package_share_directory('slam_toolbox')
-    pkg_tb3_nav = get_package_share_directory('turtlebot3_navigation2')
+    pkg_self = get_package_share_directory('tb3_predictive_nav')
 
     use_sim_time = LaunchConfiguration('use_sim_time')
     rviz = LaunchConfiguration('rviz')
@@ -26,7 +26,7 @@ def generate_launch_description():
         launch_arguments={'use_sim_time': use_sim_time}.items(),
     )
 
-    rviz_config = os.path.join(pkg_tb3_nav, 'rviz', 'tb3_navigation2.rviz')
+    rviz_config = os.path.join(pkg_self, 'config', 'tb3_predictive_nav.rviz')
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',

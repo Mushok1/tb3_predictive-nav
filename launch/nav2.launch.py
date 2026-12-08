@@ -15,7 +15,6 @@ from launch_ros.actions import Node
 def generate_launch_description():
     pkg_self = get_package_share_directory('tb3_predictive_nav')
     pkg_nav2 = get_package_share_directory('nav2_bringup')
-    pkg_tb3_nav = get_package_share_directory('turtlebot3_navigation2')
 
     use_sim_time = LaunchConfiguration('use_sim_time')
     map_yaml = LaunchConfiguration('map')
@@ -24,7 +23,7 @@ def generate_launch_description():
 
     default_map = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
     default_params = os.path.join(pkg_self, 'config', 'nav2_dwb.yaml')
-    rviz_config = os.path.join(pkg_tb3_nav, 'rviz', 'tb3_navigation2.rviz')
+    rviz_config = os.path.join(pkg_self, 'config', 'tb3_predictive_nav.rviz')
 
     nav2_cmd = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(

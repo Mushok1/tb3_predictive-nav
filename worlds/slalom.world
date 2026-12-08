@@ -1,0 +1,78 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <world name="slalom">
+
+    <include><uri>model://ground_plane</uri></include>
+    <include><uri>model://sun</uri></include>
+    <scene><shadows>false</shadows></scene>
+
+    <plugin name="gazebo_ros_state" filename="libgazebo_ros_state.so">
+      <ros><namespace>/gazebo</namespace></ros>
+      <update_rate>20.0</update_rate>
+    </plugin>
+
+    <gui fullscreen="0">
+      <camera name="user_camera">
+        <pose>0.0 -4.2 4.8 0 0.85 1.57</pose>
+        <view_controller>orbit</view_controller>
+        <projection_type>perspective</projection_type>
+      </camera>
+    </gui>
+
+    <physics type="ode">
+      <real_time_update_rate>1000.0</real_time_update_rate>
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1</real_time_factor>
+      <ode>
+        <solver><type>quick</type><iters>150</iters><sor>1.4</sor><use_dynamic_moi_rescaling>1</use_dynamic_moi_rescaling></solver>
+        <constraints><cfm>0.00001</cfm><erp>0.2</erp><contact_max_correcting_vel>2000.0</contact_max_correcting_vel><contact_surface_layer>0.01</contact_surface_layer></constraints>
+      </ode>
+    </physics>
+
+    <!-- 4.6 x 3.0 m corridor (x in [-2.3, 2.3], y in [-1.5, 1.5]) -->
+    <model name="slalom_walls">
+      <static>true</static>
+      <link name="wall_n"><pose>0.0 1.55 0.25 0 0 0</pose>
+        <collision name="c"><geometry><box><size>4.8 0.10 0.50</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>4.8 0.10 0.50</size></box></geometry>
+          <material><ambient>0.65 0.65 0.65 1</ambient><diffuse>0.75 0.75 0.75 1</diffuse></material></visual>
+      </link>
+      <link name="wall_s"><pose>0.0 -1.55 0.25 0 0 0</pose>
+        <collision name="c"><geometry><box><size>4.8 0.10 0.50</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>4.8 0.10 0.50</size></box></geometry>
+          <material><ambient>0.65 0.65 0.65 1</ambient><diffuse>0.75 0.75 0.75 1</diffuse></material></visual>
+      </link>
+      <link name="wall_e"><pose>2.35 0.0 0.25 0 0 0</pose>
+        <collision name="c"><geometry><box><size>0.10 3.0 0.50</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.10 3.0 0.50</size></box></geometry>
+          <material><ambient>0.65 0.65 0.65 1</ambient><diffuse>0.75 0.75 0.75 1</diffuse></material></visual>
+      </link>
+      <link name="wall_w"><pose>-2.35 0.0 0.25 0 0 0</pose>
+        <collision name="c"><geometry><box><size>0.10 3.0 0.50</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.10 3.0 0.50</size></box></geometry>
+          <material><ambient>0.65 0.65 0.65 1</ambient><diffuse>0.75 0.75 0.75 1</diffuse></material></visual>
+      </link>
+    </model>
+
+    <!-- 3 staggered baffles forcing an S-curve slalom (each leaves >= 1.4 m opening) -->
+    <model name="baffles">
+      <static>true</static>
+      <link name="baffle_1"><pose>-0.85 0.70 0.20 0 0 0</pose>
+        <collision name="c"><geometry><box><size>0.18 1.50 0.40</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.18 1.50 0.40</size></box></geometry>
+          <material><ambient>0.60 0.40 0.20 1</ambient><diffuse>0.72 0.50 0.28 1</diffuse></material></visual>
+      </link>
+      <link name="baffle_2"><pose>0.00 -0.70 0.20 0 0 0</pose>
+        <collision name="c"><geometry><box><size>0.18 1.50 0.40</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.18 1.50 0.40</size></box></geometry>
+          <material><ambient>0.60 0.40 0.20 1</ambient><diffuse>0.72 0.50 0.28 1</diffuse></material></visual>
+      </link>
+      <link name="baffle_3"><pose>0.85 0.70 0.20 0 0 0</pose>
+        <collision name="c"><geometry><box><size>0.18 1.50 0.40</size></box></geometry></collision>
+        <visual name="v"><geometry><box><size>0.18 1.50 0.40</size></box></geometry>
+          <material><ambient>0.60 0.40 0.20 1</ambient><diffuse>0.72 0.50 0.28 1</diffuse></material></visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>

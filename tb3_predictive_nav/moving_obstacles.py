@@ -50,6 +50,22 @@ PATROL_LANES_BOTH = [
     ((-1.05, -0.75), (-1.05, 0.75)),  # west corridor
 ]
 
+# Patrol lanes for crossroads (4-way hallway intersection)
+PATROL_LANES_CROSSROADS = [
+    ((-1.40,  0.32), ( 1.40,  0.32)),  # east-west upper lane
+    (( 1.40, -0.32), (-1.40, -0.32)),  # east-west lower lane
+    (( 0.32, -1.40), ( 0.32,  1.40)),  # north-south right lane
+    ((-0.32,  1.40), (-0.32, -1.40)),  # north-south left lane
+]
+
+# Patrol lanes for slalom (weaving cleanly between the 3 staggered baffles)
+PATROL_LANES_SLALOM = [
+    ((-0.42, -1.05), (-0.42,  1.05)),  # vertical lane between baffle 1 & 2
+    (( 0.42,  1.05), ( 0.42, -1.05)),  # vertical lane between baffle 2 & 3
+    (( 1.40, -1.00), ( 1.40,  1.00)),  # vertical lane east of baffle 3
+    ((-1.40,  1.00), (-1.40, -1.00)),  # vertical lane west of baffle 1
+]
+
 
 def make_cylinder_sdf(name: str, radius: float, height: float) -> str:
     """Return a kinematic non-gravity SDF cylinder visible to Gazebo LiDAR."""
@@ -119,6 +135,7 @@ class MovingObstaclesNode(Node):
         self.declare_parameter('max_speed', 0.20)
         self.declare_parameter('seed', 42)
         self.declare_parameter('mode', 'bounce')  # 'bounce' or 'patrol'
+        self.declare_parameter('world_preset', 'auto')  # 'auto', 'crossroads', 'slalom'
         self.declare_parameter('include_fixed_boxes', True)
         self.declare_parameter('cylinder_radius', 0.08)
         self.declare_parameter('cylinder_height', 0.40)
@@ -131,6 +148,7 @@ class MovingObstaclesNode(Node):
         self.max_speed = float(self.get_parameter('max_speed').value)
         self.seed = int(self.get_parameter('seed').value)
         self.mode = str(self.get_parameter('mode').value).strip().lower()
+        self.world_preset = str(self.get_parameter('world_preset').value).strip().lower()
         self.include_fixed_boxes = bool(self.get_parameter('include_fixed_boxes').value)
         self.radius = float(self.get_parameter('cylinder_radius').value)
         self.height = float(self.get_parameter('cylinder_height').value)
@@ -195,8 +213,13 @@ class MovingObstaclesNode(Node):
     def _init_obstacles(self) -> List[CylinderObstacle]:
         obstacles: List[CylinderObstacle] = []
         if self.mode == 'patrol':
-            lanes = list(PATROL_LANES_BOTH if self.include_fixed_boxes else PATROL_LANES_OPEN)
-            self.rng.shuffle(lanes)
+            if self.world_preset == 'crossroads':
+                lanes = list(PATROL_LANES_CROSSROADS)
+            elif self.world_preset == 'slalom':
+                lanes = list(PATROL_LANES_SLALOM)
+            else:
+                lanes = list(PATROL_LANES_BOTH if self.include_fixed_boxes else PATROL_LANES_OPEN)
+                self.rng.shuffle(lanes)
             count = min(self.num_obstacles, len(lanes))
             for i in range(count):
                 p0, p1 = lanes[i]

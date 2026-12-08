@@ -1,0 +1,8 @@
+# Tour goals weaving back and forth through the staggered slalom corridor
+goals:
+  - {x:  1.80, y: -0.60, yaw:  1.57}
+  - {x:  1.80, y:  0.60, yaw:  3.14}
+  - {x: -1.80, y:  0.60, yaw: -1.57}
+  - {x: -1.80, y: -0.60, yaw:  0.00}
+  - {x:  1.80, y:  0.00, yaw:  3.14}
+  - {x: -1.80, y:  0.00, yaw:  0.00}
