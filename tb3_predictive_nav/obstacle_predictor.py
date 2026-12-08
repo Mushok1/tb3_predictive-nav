@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Week 6: Constant-velocity obstacle trajectory predictor (up to 2.0 s ahead).
+"""Week 6 (Fine-Tuned): Constant-velocity obstacle trajectory predictor with static-map wall clipping.
 
-Subscribes to /tracked_obstacles/json (odom frame from Week 5 Kalman tracker),
-projects each moving track forward up to `horizon_sec` (default 2.0 s), and publishes:
+Subscribes to /tracked_obstacles/json (odom frame from Kalman tracker) and /map,
+projects each moving track forward up to `horizon_sec` (default 1.6 s), clips any ray
+that hits a mapped static wall or fixed box (preventing corridor over-blocking in S4),
+and publishes:
   - /predicted_obstacles/points  (sensor_msgs/PointCloud2: x, y, z=radius, intensity=cost)
     consumed directly by tb3_predictive_nav::PredictedObstaclesLayer in local_costmap
   - /predicted_obstacles/markers (visualization_msgs/MarkerArray for RViz)
@@ -11,13 +13,23 @@ projects each moving track forward up to `horizon_sec` (default 2.0 s), and publ
 import json
 import math
 import struct
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 
+import numpy as np
 import rclpy
+from nav_msgs.msg import OccupancyGrid
+from rclpy.duration import Duration
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
 from sensor_msgs.msg import PointCloud2, PointField
 from std_msgs.msg import String
+from tf2_ros import Buffer, TransformException, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
+
+
+def quat_to_yaw(q) -> float:
+    return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
 
 def make_pointcloud2(frame_id: str, stamp, pts: List[Tuple[float, float, float, float]]) -> PointCloud2:
@@ -55,11 +67,13 @@ class ObstaclePredictorNode(Node):
         self.declare_parameter('dt_step', 0.20)
         self.declare_parameter('min_predict_speed', 0.03)
         self.declare_parameter('max_predict_speed', 0.50)
-        self.declare_parameter('min_hits', 4)
-        self.declare_parameter('cost_near', 250.0)   # cost at t = dt_step (near-future collision avoidance)
-        self.declare_parameter('cost_far', 130.0)    # cost at t = horizon_sec (soft trajectory bias)
-        self.declare_parameter('max_missed_sec', 0.35)
+        self.declare_parameter('min_hits', 3)
+        self.declare_parameter('cost_near', 250.0)   # firm avoidance for t = 0.2-0.8 s
+        self.declare_parameter('cost_far', 130.0)    # smooth steering bias up to 2.0 s
+        self.declare_parameter('max_missed_sec', 0.40)
         self.declare_parameter('min_radius', 0.08)
+        self.declare_parameter('clip_to_static_map', True)
+        self.declare_parameter('map_frame', 'map')
 
         self.horizon_sec = float(self.get_parameter('horizon_sec').value)
         self.dt_step = float(self.get_parameter('dt_step').value)
@@ -70,15 +84,57 @@ class ObstaclePredictorNode(Node):
         self.cost_far = float(self.get_parameter('cost_far').value)
         self.max_missed_sec = float(self.get_parameter('max_missed_sec').value)
         self.min_radius = float(self.get_parameter('min_radius').value)
+        self.clip_to_static_map = bool(self.get_parameter('clip_to_static_map').value)
+        self.map_frame = str(self.get_parameter('map_frame').value)
 
+        # Static map cache for clipping trajectories at walls / fixed boxes
+        self._occ_grid: Optional[np.ndarray] = None
+        self._map_res = 0.05
+        self._map_ox = 0.0
+        self._map_oy = 0.0
+        self._map_w = 0
+        self._map_h = 0
+
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+
+        map_qos = QoSProfile(
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
+        )
+        self.create_subscription(OccupancyGrid, '/map', self._map_cb, map_qos)
         self.create_subscription(String, '/tracked_obstacles/json', self._track_cb, 10)
         self.cloud_pub = self.create_publisher(PointCloud2, '/predicted_obstacles/points', 10)
         self.marker_pub = self.create_publisher(MarkerArray, '/predicted_obstacles/markers', 10)
 
         self.get_logger().info(
             f'ObstaclePredictor ready | horizon={self.horizon_sec:.1f}s | dt={self.dt_step:.2f}s | '
-            f'cost=[{self.cost_near:.0f} -> {self.cost_far:.0f}]'
+            f'min_hits={self.min_hits} | cost=[{self.cost_near:.0f} -> {self.cost_far:.0f}] | '
+            f'clip_map={self.clip_to_static_map}'
         )
+
+    def _map_cb(self, msg: OccupancyGrid) -> None:
+        self._map_res = msg.info.resolution
+        self._map_ox = msg.info.origin.position.x
+        self._map_oy = msg.info.origin.position.y
+        self._map_w = msg.info.width
+        self._map_h = msg.info.height
+        grid = np.array(msg.data, dtype=np.int16).reshape((self._map_h, self._map_w))
+        self._occ_grid = grid >= 50
+
+    def _is_static_wall(self, px_odom: float, py_odom: float, tf_params) -> bool:
+        if self._occ_grid is None or tf_params is None:
+            return False
+        tx, ty, c, s = tf_params
+        mx = tx + px_odom * c - py_odom * s
+        my = ty + px_odom * s + py_odom * c
+        col = int(math.floor((mx - self._map_ox) / self._map_res))
+        row = int(math.floor((my - self._map_oy) / self._map_res))
+        if col < 0 or col >= self._map_w or row < 0 or row >= self._map_h:
+            return True
+        return bool(self._occ_grid[row, col])
 
     def _track_cb(self, msg: String) -> None:
         try:
@@ -89,6 +145,22 @@ class ObstaclePredictorNode(Node):
         frame_id = str(data.get('frame_id', 'odom'))
         tracks = data.get('tracks', [])
         stamp = self.get_clock().now().to_msg()
+
+        tf_params = None
+        if self.clip_to_static_map and self._occ_grid is not None:
+            try:
+                tf_mo = self.tf_buffer.lookup_transform(
+                    self.map_frame, frame_id, Time(), timeout=Duration(seconds=0.03)
+                )
+                yaw = quat_to_yaw(tf_mo.transform.rotation)
+                tf_params = (
+                    tf_mo.transform.translation.x,
+                    tf_mo.transform.translation.y,
+                    math.cos(yaw),
+                    math.sin(yaw),
+                )
+            except TransformException:
+                tf_params = None
 
         pred_pts: List[Tuple[float, float, float, float]] = []
         n_steps = max(1, int(round(self.horizon_sec / max(self.dt_step, 0.05))))
@@ -114,13 +186,15 @@ class ObstaclePredictorNode(Node):
             rad = max(float(tr.get('radius', self.min_radius)), self.min_radius)
             for step_i in range(1, n_steps + 1):
                 t = step_i * self.dt_step
-                frac = min(1.0, (t - self.dt_step) / max(self.horizon_sec - self.dt_step, 1e-3))
-                cost = self.cost_near + frac * (self.cost_far - self.cost_near)
                 px = x + vx * t
                 py = y + vy * t
+                # Stop projecting this obstacle's ray if it hits a mapped wall or fixed box
+                if self._is_static_wall(px, py, tf_params):
+                    break
+                frac = min(1.0, (t - self.dt_step) / max(self.horizon_sec - self.dt_step, 1e-3))
+                cost = self.cost_near + frac * (self.cost_far - self.cost_near)
                 pred_pts.append((px, py, rad, cost))
 
-        # Always publish (even empty) so PredictedObstaclesLayer clears immediately when tracks leave
         self.cloud_pub.publish(make_pointcloud2(frame_id, stamp, pred_pts))
         self._publish_markers(frame_id, stamp, pred_pts)
 
@@ -152,7 +226,6 @@ class ObstaclePredictorNode(Node):
             m.scale.x = 2.0 * rad
             m.scale.y = 2.0 * rad
             m.scale.z = 0.16
-            # Fade alpha smoothly from near-future (bright magenta) to far-future (translucent)
             norm_c = max(0.0, min(1.0, (cost - self.cost_far) / max(self.cost_near - self.cost_far, 1.0)))
             m.color.r = 0.85
             m.color.g = 0.10

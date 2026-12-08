@@ -183,7 +183,7 @@ class ObstacleTrackerNode(Node):
 
         self.declare_parameter('max_assoc_dist', 0.45)
         self.declare_parameter('min_hits', 3)
-        self.declare_parameter('max_missed_sec', 0.65)
+        self.declare_parameter('max_missed_sec', 0.70)
         self.declare_parameter('meas_std', 0.025)
         self.declare_parameter('accel_std', 0.25)
         self.declare_parameter('max_tracks', 12)

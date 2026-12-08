@@ -128,8 +128,8 @@ controller_server:
 
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.12
-      movement_time_allowance: 15.0
+      required_movement_radius: 0.15
+      movement_time_allowance: 8.0
 
     general_goal_checker:
       stateful: True
@@ -176,7 +176,7 @@ controller_server:
       GoalCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 10.0
+        cost_weight: 12.0
         threshold_to_consider: 1.4
       GoalAngleCritic:
         enabled: true
@@ -186,7 +186,7 @@ controller_server:
       PreferForwardCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 5.0
+        cost_weight: 3.5
         threshold_to_consider: 0.5
       CostCritic:
         enabled: true
@@ -214,10 +214,10 @@ controller_server:
       PathAngleCritic:
         enabled: true
         cost_power: 1
-        cost_weight: 2.0
+        cost_weight: 3.5
         offset_from_furthest: 4
         threshold_to_consider: 0.5
-        max_angle_to_furthest: 1.0
+        max_angle_to_furthest: 0.785
         forward_preference: true
 
 local_costmap:
@@ -232,7 +232,7 @@ local_costmap:
       width: 3
       height: 3
       resolution: 0.05
-      robot_radius: 0.14
+      robot_radius: 0.135
       plugins: ["obstacle_layer", "inflation_layer"]
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
@@ -251,8 +251,8 @@ local_costmap:
           obstacle_min_range: 0.12
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.5
-        inflation_radius: 0.28
+        cost_scaling_factor: 5.0
+        inflation_radius: 0.26
       always_send_full_costmap: True
 
 global_costmap:
@@ -263,19 +263,19 @@ global_costmap:
       global_frame: map
       robot_base_frame: base_link
       use_sim_time: True
-      robot_radius: 0.115
+      robot_radius: 0.135
       resolution: 0.05
       track_unknown_space: true
       # Global costmap uses static map only so moving obstacles do not leave ghost smears
-      # that abort global planning; local_costmap (10 Hz) handles all live dynamic obstacles.
+      # that abort global planning; local_costmap (15 Hz) handles all live dynamic obstacles.
       plugins: ["static_layer", "inflation_layer"]
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 6.0
-        inflation_radius: 0.25
+        cost_scaling_factor: 5.0
+        inflation_radius: 0.26
       always_send_full_costmap: True
 
 map_server:
