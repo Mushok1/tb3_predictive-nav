@@ -191,8 +191,13 @@ class ObstaclePredictorNode(Node):
                 # Stop projecting this obstacle's ray if it hits a mapped wall or fixed box
                 if self._is_static_wall(px, py, tf_params):
                     break
-                frac = min(1.0, (t - self.dt_step) / max(self.horizon_sec - self.dt_step, 1e-3))
-                cost = self.cost_near + frac * (self.cost_far - self.cost_near)
+                # Imminent future (<= 0.6 s) gets INSCRIBED cost (253) so MPPI CostCritic rejects collisions;
+                # longer lookahead decays smoothly (220 -> cost_far) for proactive routing without blocking gaps.
+                if t <= 0.61:
+                    cost = 253.0
+                else:
+                    frac = min(1.0, (t - 0.6) / max(self.horizon_sec - 0.6, 1e-3))
+                    cost = 220.0 + frac * (self.cost_far - 220.0)
                 pred_pts.append((px, py, rad, cost))
 
         self.cloud_pub.publish(make_pointcloud2(frame_id, stamp, pred_pts))

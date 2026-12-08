@@ -77,6 +77,11 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
   RENAME test_ghost_expiry
 )
+install(PROGRAMS
+  tb3_predictive_nav/predictive_safety_filter.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME predictive_safety_filter
+)
 
 # Launch, config, worlds, and maps
 install(DIRECTORY launch config worlds maps

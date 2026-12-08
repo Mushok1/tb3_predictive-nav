@@ -1,79 +1,142 @@
 #!/usr/bin/env python3
-"""Week 6 full pipeline launch (simulation):
-Gazebo arena + Nav2 (MPPI + PredictedObstaclesLayer) + moving cylinders +
-DBSCAN detector + Kalman tracker + 2s obstacle predictor.
+"""Week 6+ Full Predictive Stack Launch (simulation):
+Gazebo arena + Nav2 (MPPI + PredictedObstaclesLayer -> /cmd_vel_raw) + moving cylinders +
+DBSCAN detector + Kalman tracker + 2s obstacle predictor + 20 Hz Space-Time VO Safety Filter.
 """
 
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import (
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    OpaqueFunction,
+    TimerAction,
+)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
-from launch_ros.parameter_descriptions import ParameterValue
+
+
+def _setup(context, *args, **kwargs):
+    pkg_self = get_package_share_directory('tb3_predictive_nav')
+
+    scenario = LaunchConfiguration('scenario').perform(context).strip().lower()
+    gui = LaunchConfiguration('gui').perform(context)
+    rviz = LaunchConfiguration('rviz').perform(context)
+    num_obstacles = int(LaunchConfiguration('num_obstacles').perform(context))
+    seed = int(LaunchConfiguration('seed').perform(context))
+    mode = LaunchConfiguration('mode').perform(context).strip().lower()
+    min_speed = float(LaunchConfiguration('min_speed').perform(context))
+    max_speed = float(LaunchConfiguration('max_speed').perform(context))
+    horizon_sec = float(LaunchConfiguration('horizon_sec').perform(context))
+    params_file = LaunchConfiguration('params_file').perform(context)
+
+    if scenario == 'moving':
+        world = os.path.join(pkg_self, 'worlds', 'arena_3x3_open.world')
+        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3_open.yaml')
+        include_fixed_boxes = False
+    else:
+        world = os.path.join(pkg_self, 'worlds', 'arena_3x3.world')
+        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
+        include_fixed_boxes = True
+        if scenario == 'fixed':
+            num_obstacles = 0
+
+    actions = [
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_self, 'launch', 'sim_arena.launch.py')
+            ),
+            launch_arguments={
+                'use_sim_time': 'true',
+                'gui': gui,
+                'world': world,
+            }.items(),
+        ),
+        TimerAction(
+            period=3.0,
+            actions=[
+                IncludeLaunchDescription(
+                    PythonLaunchDescriptionSource(
+                        os.path.join(pkg_self, 'launch', 'nav2_predictive.launch.py')
+                    ),
+                    launch_arguments={
+                        'use_sim_time': 'true',
+                        'map': map_yaml,
+                        'params_file': params_file,
+                        'rviz': rviz,
+                    }.items(),
+                )
+            ],
+        ),
+    ]
+
+    if num_obstacles > 0:
+        actions.append(
+            TimerAction(
+                period=5.0,
+                actions=[
+                    Node(
+                        package='tb3_predictive_nav',
+                        executable='moving_obstacles',
+                        name='moving_obstacles',
+                        output='screen',
+                        parameters=[{
+                            'use_sim_time': True,
+                            'num_obstacles': num_obstacles,
+                            'seed': seed,
+                            'mode': mode,
+                            'min_speed': min_speed,
+                            'max_speed': max_speed,
+                            'include_fixed_boxes': include_fixed_boxes,
+                        }],
+                    )
+                ],
+            )
+        )
+
+    perception_and_shield = [
+        Node(
+            package='tb3_predictive_nav',
+            executable='obstacle_detector',
+            name='obstacle_detector',
+            output='screen',
+            parameters=[{'use_sim_time': True}],
+        ),
+        Node(
+            package='tb3_predictive_nav',
+            executable='obstacle_tracker',
+            name='obstacle_tracker',
+            output='screen',
+            parameters=[{'use_sim_time': True}],
+        ),
+        Node(
+            package='tb3_predictive_nav',
+            executable='obstacle_predictor',
+            name='obstacle_predictor',
+            output='screen',
+            parameters=[{
+                'use_sim_time': True,
+                'horizon_sec': horizon_sec,
+            }],
+        ),
+        Node(
+            package='tb3_predictive_nav',
+            executable='predictive_safety_filter',
+            name='predictive_safety_filter',
+            output='screen',
+            parameters=[{'use_sim_time': True}],
+        ),
+    ]
+    actions.append(TimerAction(period=5.5, actions=perception_and_shield))
+    return actions
 
 
 def generate_launch_description():
     pkg_self = get_package_share_directory('tb3_predictive_nav')
     default_params = os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml')
-
-    scenario = LaunchConfiguration('scenario')
-    num_obstacles = LaunchConfiguration('num_obstacles')
-    seed = LaunchConfiguration('seed')
-    mode = LaunchConfiguration('mode')
-    min_speed = LaunchConfiguration('min_speed')
-    max_speed = LaunchConfiguration('max_speed')
-    horizon_sec = LaunchConfiguration('horizon_sec')
-    gui = LaunchConfiguration('gui')
-    rviz = LaunchConfiguration('rviz')
-    params_file = LaunchConfiguration('params_file')
-
-    sim_nav = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pkg_self, 'launch', 'week3_sim.launch.py')
-        ),
-        launch_arguments={
-            'scenario': scenario,
-            'params_file': params_file,
-            'num_obstacles': num_obstacles,
-            'seed': seed,
-            'mode': mode,
-            'min_speed': min_speed,
-            'max_speed': max_speed,
-            'gui': gui,
-            'rviz': rviz,
-        }.items(),
-    )
-
-    detector = Node(
-        package='tb3_predictive_nav',
-        executable='obstacle_detector',
-        name='obstacle_detector',
-        output='screen',
-        parameters=[{'use_sim_time': True}],
-    )
-
-    tracker = Node(
-        package='tb3_predictive_nav',
-        executable='obstacle_tracker',
-        name='obstacle_tracker',
-        output='screen',
-        parameters=[{'use_sim_time': True}],
-    )
-
-    predictor = Node(
-        package='tb3_predictive_nav',
-        executable='obstacle_predictor',
-        name='obstacle_predictor',
-        output='screen',
-        parameters=[{
-            'use_sim_time': True,
-            'horizon_sec': ParameterValue(horizon_sec, value_type=float),
-        }],
-    )
-
     return LaunchDescription([
         DeclareLaunchArgument('scenario', default_value='moving',
                               description="'moving', 'both', or 'fixed'"),
@@ -86,6 +149,5 @@ def generate_launch_description():
         DeclareLaunchArgument('params_file', default_value=default_params),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
-        sim_nav,
-        TimerAction(period=6.0, actions=[detector, tracker, predictor]),
+        OpaqueFunction(function=_setup),
     ])

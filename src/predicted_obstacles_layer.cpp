@@ -73,6 +73,29 @@ void PredictedObstaclesLayer::cloudCallback(const sensor_msgs::msg::PointCloud2:
     }
   }
 
+  // Transform predicted points into this costmap's global frame (e.g. odom or map) if needed
+  double tf_tx = 0.0;
+  double tf_ty = 0.0;
+  double tf_c = 1.0;
+  double tf_s = 0.0;
+  const std::string target_frame = layered_costmap_->getGlobalFrameID();
+  if (!msg->header.frame_id.empty() && msg->header.frame_id != target_frame && tf_ != nullptr) {
+    try {
+      const auto tf_st = tf_->lookupTransform(
+        target_frame, msg->header.frame_id, tf2::TimePointZero);
+      tf_tx = tf_st.transform.translation.x;
+      tf_ty = tf_st.transform.translation.y;
+      const auto & q = tf_st.transform.rotation;
+      const double yaw = std::atan2(
+        2.0 * (q.w * q.z + q.x * q.y),
+        1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+      tf_c = std::cos(yaw);
+      tf_s = std::sin(yaw);
+    } catch (const tf2::TransformException &) {
+      return;
+    }
+  }
+
   if (n_pts > 0) {
     sensor_msgs::PointCloud2ConstIterator<float> iter_x(*msg, "x");
     sensor_msgs::PointCloud2ConstIterator<float> iter_y(*msg, "y");
@@ -84,9 +107,11 @@ void PredictedObstaclesLayer::cloudCallback(const sensor_msgs::msg::PointCloud2:
         if (!std::isfinite(*iter_x) || !std::isfinite(*iter_y)) {
           continue;
         }
+        const double sx = static_cast<double>(*iter_x);
+        const double sy = static_cast<double>(*iter_y);
         PredictedPoint pt;
-        pt.x = static_cast<double>(*iter_x);
-        pt.y = static_cast<double>(*iter_y);
+        pt.x = tf_tx + sx * tf_c - sy * tf_s;
+        pt.y = tf_ty + sx * tf_s + sy * tf_c;
         pt.radius = (std::isfinite(*iter_z) && *iter_z > 0.01f) ? static_cast<double>(*iter_z) : 0.08;
         const float raw_c = std::isfinite(*iter_i) ? *iter_i : 200.0f;
         pt.cost = static_cast<unsigned char>(std::clamp(raw_c, 0.0f, 253.0f));
@@ -97,9 +122,11 @@ void PredictedObstaclesLayer::cloudCallback(const sensor_msgs::msg::PointCloud2:
         if (!std::isfinite(*iter_x) || !std::isfinite(*iter_y)) {
           continue;
         }
+        const double sx = static_cast<double>(*iter_x);
+        const double sy = static_cast<double>(*iter_y);
         PredictedPoint pt;
-        pt.x = static_cast<double>(*iter_x);
-        pt.y = static_cast<double>(*iter_y);
+        pt.x = tf_tx + sx * tf_c - sy * tf_s;
+        pt.y = tf_ty + sx * tf_s + sy * tf_c;
         pt.radius = (std::isfinite(*iter_z) && *iter_z > 0.01f) ? static_cast<double>(*iter_z) : 0.08;
         pt.cost = 210;
         parsed.push_back(pt);

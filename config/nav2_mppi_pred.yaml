@@ -146,9 +146,9 @@ controller_server:
       vy_std: 0.0
       wz_std: 0.50
       vx_max: 0.22
-      vx_min: -0.08
+      vx_min: -0.20
       vy_max: 0.0
-      wz_max: 1.8
+      wz_max: 2.2
       iteration_count: 1
       prune_distance: 1.2
       transform_tolerance: 0.2
@@ -266,17 +266,17 @@ local_costmap:
 global_costmap:
   global_costmap:
     ros__parameters:
-      update_frequency: 1.0
-      publish_frequency: 1.0
+      update_frequency: 5.0
+      publish_frequency: 2.0
       global_frame: map
       robot_base_frame: base_link
       use_sim_time: True
       robot_radius: 0.135
       resolution: 0.05
       track_unknown_space: true
-      # Global costmap uses static map only so moving obstacles do not leave ghost smears
-      # that abort global planning; local_costmap (15 Hz) handles all live dynamic obstacles.
-      plugins: ["static_layer", "inflation_layer"]
+      # Global costmap includes expiring predicted_layer (0.5 s) so NavfnPlanner reroutes around
+      # corridors occupied by moving obstacles instead of ping-ponging into blocked lanes.
+      plugins: ["static_layer", "inflation_layer", "predicted_layer"]
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
@@ -284,6 +284,14 @@ global_costmap:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 5.0
         inflation_radius: 0.26
+      predicted_layer:
+        plugin: "tb3_predictive_nav::PredictedObstaclesLayer"
+        enabled: True
+        topic: "/predicted_obstacles/points"
+        point_expiry_sec: 0.5
+        extra_padding_m: 0.12
+        skirt_width_m: 0.06
+        robot_clear_radius_m: 0.18
       always_send_full_costmap: True
 
 map_server:
@@ -366,8 +374,8 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: False
     feedback: "OPEN_LOOP"
-    max_velocity: [0.22, 0.0, 1.8]
-    min_velocity: [-0.08, 0.0, -1.8]
+    max_velocity: [0.22, 0.0, 2.2]
+    min_velocity: [-0.20, 0.0, -2.2]
     max_accel: [2.5, 0.0, 3.2]
     max_decel: [-2.5, 0.0, -3.2]
     odom_topic: "odom"

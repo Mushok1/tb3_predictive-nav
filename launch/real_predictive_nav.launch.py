@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Full predictive navigation stack for the REAL TurtleBot3 Burger (runs on laptop; Pi runs bringup only)."""
+"""Full predictive navigation stack + 20 Hz Space-Time VO Shield for the REAL TurtleBot3 Burger.
+Runs on laptop; Pi runs `ros2 launch turtlebot3_bringup robot.launch.py` only.
+"""
 
 import os
 
@@ -24,7 +26,7 @@ def generate_launch_description():
 
     nav2_cmd = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            os.path.join(pkg_self, 'launch', 'nav2.launch.py')
+            os.path.join(pkg_self, 'launch', 'nav2_predictive.launch.py')
         ),
         launch_arguments={
             'use_sim_time': 'false',
@@ -70,6 +72,21 @@ def generate_launch_description():
         }],
     )
 
+    safety_filter = Node(
+        package='tb3_predictive_nav',
+        executable='predictive_safety_filter',
+        name='predictive_safety_filter',
+        output='screen',
+        parameters=[{
+            'use_sim_time': False,
+            'max_vel_x': 0.18,
+            'min_vel_x': -0.16,
+            'max_vel_theta': 1.6,
+            'dyn_safe_dist': 0.26,
+            'stat_safe_dist': 0.19,
+        }],
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument('map', default_value=default_map),
         DeclareLaunchArgument('params_file', default_value=default_params),
@@ -79,4 +96,5 @@ def generate_launch_description():
         detector,
         tracker,
         predictor,
+        safety_filter,
     ])
