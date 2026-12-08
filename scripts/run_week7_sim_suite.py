@@ -127,8 +127,8 @@ def terminate_group(proc: subprocess.Popen) -> None:
 
 
 def cleanup_stray_gazebo() -> None:
-    subprocess.run(['pkill', '-9', '-f', 'gzserver'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.run(['pkill', '-9', '-f', 'gzclient'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(['pkill', '-9', '-x', 'gzserver'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(['pkill', '-9', '-x', 'gzclient'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.5)
 
 

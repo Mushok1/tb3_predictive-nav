@@ -146,9 +146,9 @@ controller_server:
       vy_std: 0.0
       wz_std: 0.50
       vx_max: 0.22
-      vx_min: -0.08
+      vx_min: -0.20
       vy_max: 0.0
-      wz_max: 1.8
+      wz_max: 2.2
       iteration_count: 1
       prune_distance: 1.2
       transform_tolerance: 0.2
@@ -358,11 +358,11 @@ velocity_smoother:
     smoothing_frequency: 20.0
     scale_velocities: False
     feedback: "OPEN_LOOP"
-    max_velocity: [0.22, 0.0, 1.8]
-    min_velocity: [-0.08, 0.0, -1.8]
+    max_velocity: [0.22, 0.0, 2.2]
+    min_velocity: [-0.20, 0.0, -2.2]
     max_accel: [2.5, 0.0, 3.2]
     max_decel: [-2.5, 0.0, -3.2]
     odom_topic: "odom"
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]
-    velocity_timeout: 1.0
+    velocity_timeout: 0.2
