@@ -26,6 +26,7 @@ def generate_launch_description():
     default_map = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
     default_params = os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml')
     rviz_config = os.path.join(pkg_self, 'config', 'tb3_predictive_nav.rviz')
+    bt_xml = os.path.join(pkg_self, 'config', 'navigate_to_pose_predictive.xml')
 
     configured_params = ParameterFile(
         RewrittenYaml(
@@ -98,7 +99,7 @@ def generate_launch_description():
             executable='bt_navigator',
             name='bt_navigator',
             output='screen',
-            parameters=[configured_params],
+            parameters=[configured_params, {'default_nav_to_pose_bt_xml': bt_xml}],
             remappings=tf_remaps,
         ),
         Node(

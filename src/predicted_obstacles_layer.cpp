@@ -23,6 +23,7 @@ void PredictedObstaclesLayer::onInitialize()
   declareParameter("extra_padding_m", rclcpp::ParameterValue(0.12));
   declareParameter("skirt_width_m", rclcpp::ParameterValue(0.08));
   declareParameter("robot_clear_radius_m", rclcpp::ParameterValue(0.15));
+  declareParameter("max_cost", rclcpp::ParameterValue(253));
 
   node->get_parameter(name_ + ".enabled", enabled_);
   node->get_parameter(name_ + ".topic", topic_);
@@ -30,6 +31,8 @@ void PredictedObstaclesLayer::onInitialize()
   node->get_parameter(name_ + ".extra_padding_m", extra_padding_m_);
   node->get_parameter(name_ + ".skirt_width_m", skirt_width_m_);
   node->get_parameter(name_ + ".robot_clear_radius_m", robot_clear_radius_m_);
+  node->get_parameter(name_ + ".max_cost", max_cost_);
+  max_cost_ = std::clamp(max_cost_, 1, 253);
 
   last_msg_time_ = node->now();
   current_ = true;
@@ -41,8 +44,8 @@ void PredictedObstaclesLayer::onInitialize()
 
   RCLCPP_INFO(
     node->get_logger(),
-    "PredictedObstaclesLayer initialized | topic=%s | expiry=%.2fs | padding=%.2fm | skirt=%.2fm",
-    topic_.c_str(), point_expiry_sec_, extra_padding_m_, skirt_width_m_);
+    "PredictedObstaclesLayer initialized | topic=%s | expiry=%.2fs | padding=%.2fm | skirt=%.2fm | max_cost=%d",
+    topic_.c_str(), point_expiry_sec_, extra_padding_m_, skirt_width_m_, max_cost_);
 }
 
 void PredictedObstaclesLayer::reset()
@@ -114,7 +117,8 @@ void PredictedObstaclesLayer::cloudCallback(const sensor_msgs::msg::PointCloud2:
         pt.y = tf_ty + sx * tf_s + sy * tf_c;
         pt.radius = (std::isfinite(*iter_z) && *iter_z > 0.01f) ? static_cast<double>(*iter_z) : 0.08;
         const float raw_c = std::isfinite(*iter_i) ? *iter_i : 200.0f;
-        pt.cost = static_cast<unsigned char>(std::clamp(raw_c, 0.0f, 253.0f));
+        pt.cost = static_cast<unsigned char>(
+          std::clamp(raw_c, 0.0f, static_cast<float>(max_cost_)));
         parsed.push_back(pt);
       }
     } else {
@@ -128,7 +132,7 @@ void PredictedObstaclesLayer::cloudCallback(const sensor_msgs::msg::PointCloud2:
         pt.x = tf_tx + sx * tf_c - sy * tf_s;
         pt.y = tf_ty + sx * tf_s + sy * tf_c;
         pt.radius = (std::isfinite(*iter_z) && *iter_z > 0.01f) ? static_cast<double>(*iter_z) : 0.08;
-        pt.cost = 210;
+        pt.cost = static_cast<unsigned char>(std::min(210, max_cost_));
         parsed.push_back(pt);
       }
     }

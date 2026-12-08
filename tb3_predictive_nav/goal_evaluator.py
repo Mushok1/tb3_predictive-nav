@@ -184,10 +184,12 @@ class GoalEvaluator(Node):
             while rclpy.ok() and not clr_fut.done() and time.monotonic() < deadline:
                 rclpy.spin_once(self, timeout_sec=0.05)
 
+        self._stop_robot()
         self.spin_wait(0.8)
         # Wait until no moving cylinder is right on top of the spawn corner before next trial
         clear_deadline = time.monotonic() + 8.0
         while rclpy.ok() and self._latest_scan_min < 0.35 and time.monotonic() < clear_deadline:
+            self._stop_robot()
             rclpy.spin_once(self, timeout_sec=0.05)
 
     def run_goal(self, x: float, y: float, yaw: float, timeout_sec: float) -> dict:

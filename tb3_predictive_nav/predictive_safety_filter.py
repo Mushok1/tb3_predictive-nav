@@ -130,7 +130,12 @@ def select_safe_velocity(
         dv = vs[idxs] - v_nav
         dw = ws[idxs] - w_nav
         # Prefer staying close to Nav2's forward progress once space-time safe (prevents corridor ping-pong)
-        score = 4.0 * (dv * dv) + 0.15 * (dw * dw) - 0.15 * np.minimum(min_dyn[idxs], 0.35)
+        score = (
+            4.0 * (dv * dv)
+            + 0.15 * (dw * dw)
+            - 0.15 * np.minimum(min_dyn[idxs], 0.35)
+            - 0.08 * np.maximum(vs[idxs], 0.0)
+        )
         best = idxs[int(np.argmin(score))]
         return float(vs[best]), float(ws[best]), True
 
@@ -281,6 +286,24 @@ class PredictiveSafetyFilterNode(Node):
         active_tracks = self._tracks if (now_w - self._last_track_wall) <= self.track_timeout else []
         static_pts = self._filter_static_scan(active_tracks)
 
+        # When Nav2 commands full stop (goal reached or idle reset), pass (0, 0) through
+        # unless a moving obstacle is directly converging within imminent range (< 0.19 m).
+        if abs(self._v_nav) < 1e-3 and abs(self._w_nav) < 1e-3:
+            imminent = False
+            if active_tracks:
+                for tr in active_tracks:
+                    ox, oy = float(tr['x']), float(tr['y'])
+                    ovx, ovy = float(tr['vx']), float(tr['vy'])
+                    rad = max(float(tr.get('radius', 0.08)), 0.08)
+                    ox_t = ox + ovx * self.dyn_times
+                    oy_t = oy + ovy * self.dyn_times
+                    if float(np.min(np.hypot(self._rx - ox_t, self._ry - oy_t)) - rad) < 0.19:
+                        imminent = True
+                        break
+            if not imminent:
+                self.cmd_pub.publish(Twist())
+                return
+
         v_out, w_out, _ = select_safe_velocity(
             v_nav=self._v_nav,
             w_nav=self._w_nav,
@@ -312,7 +335,11 @@ def main(args=None) -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        node.cmd_pub.publish(Twist())
+        if rclpy.ok():
+            try:
+                node.cmd_pub.publish(Twist())
+            except Exception:
+                pass
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

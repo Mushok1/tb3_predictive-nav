@@ -51,6 +51,7 @@ private:
   double extra_padding_m_{0.12};
   double skirt_width_m_{0.08};
   double robot_clear_radius_m_{0.15};
+  int max_cost_{253};
 
   rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr sub_;
   std::mutex mutex_;
