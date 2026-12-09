@@ -24,7 +24,7 @@
 - **Fallback:** Reflash the SD card with the ROBOTIS Humble image.
 
 ### Week 2 (14–20 Dec): Fixed obstacles
-- [ ] Map and navigate in simulation
+- [x] Map and navigate in simulation *(10/10, 0 collisions, min_clr ≥ 0.242 m)*
 - [ ] Build real arena (~3 × 3 m, boxes taller than 25 cm so LiDAR sees them)
 - [ ] Map the arena, run Nav2 on laptop, only bringup on Pi
 - [ ] NU: ask two recommenders
@@ -59,7 +59,7 @@
 - **Fallback:** Drop prediction; study becomes DWB vs MPPI. *(Not needed; prediction layer works cleanly)*
 
 ### Week 7 (18–24 Jan): All experiments
-- [x] Sim (nights): 3 controllers × 4 scenarios × 50 runs = 600 runs (success, time, path length, min clearance; any collision = failure) — **DONE (7 Dec 2026: 12/12 cells, 600/600 trials in 3h04m; see `results/week7_summary.md`)**
+- [x] Sim (nights): 3 controllers × 4 scenarios × 50 runs = 600 runs (success, time, path length, min clearance; any collision = failure) — **DONE v2 (9 Dec 2026: 12/12 cells, 600/600 trials on `week7-sim-v2-frozen`; `mppi_pred` 91.0% success / 2.5% coll vs 72.0% / 27.5% for both `dwb` and reactive `mppi`; see `results/week7_summary.md`)**
 - [ ] Real robot (days): MPPI vs MPPI + prediction (or DWB vs MPPI), 3 scenarios (fixed, moving, both) × 10 runs = 60 runs
 - [ ] Moving obstacle: box pulled by string along marked lines; spotter ready to stop; film everything
 - **Gate:** Complete simulation table, 60 logged real runs, usable video. *(Sim table + plots DONE; 60 real runs + video pending)*
@@ -86,5 +86,5 @@
 | 4 | Yes (7 Dec) | Fixed patrol lane clipping through fixed box in `scenario:=both` |
 | 5 | Yes — Sim (7 Dec) | Vel error 0.0144 m/s (<0.05) + 20 unattended trials CSV passed; real bag replay pending |
 | 6 | Sim Passed (7 Dec) | Ghost expiry 0.667 s (<1 s) + 10 sim runs (8/10, 1 coll vs 2 reactive); 2 real robot sessions remaining |
-| 7 | Sim Done (600/600); Real pending | Full 600-run sim table + plots done (`mppi_pred` cut `S3_moving_dense` coll 50%→34%); 60 real runs + video next |
+| 7 | Sim Done (600/600 v2); Real pending | Full 600-run sim table + plots + 3-page PDF done on `week7-sim-v2-frozen` (`mppi_pred` 91.0% succ / 2.5% coll vs 72.0% / 27.5% reactive MPPI, −90.9% coll); 60 real runs + video next |
 | 8 | | |

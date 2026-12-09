@@ -80,7 +80,7 @@ def make_charts(sim_data: Dict[Tuple[str, str], List[Dict]]) -> Tuple[Path, Path
     scenarios = ['S1_fixed', 'S2_moving_patrol', 'S3_moving_dense', 'S4_fixed_and_moving']
     scen_labels = ['S1: Fixed\n(4 boxes)', 'S2: Moving\n(3 patrol)', 'S3: Dense\n(5 bounce)', 'S4: Fixed +\nMoving']
     controllers = ['dwb', 'mppi', 'mppi_pred']
-    ctrl_labels = {'dwb': 'DWB', 'mppi': 'Reactive MPPI', 'mppi_pred': 'MPPI + 2s Pred'}
+    ctrl_labels = {'dwb': 'DWB', 'mppi': 'Reactive MPPI', 'mppi_pred': 'MPPI + Pred + VO'}
     palette = {'dwb': '#4C78A8', 'mppi': '#F58518', 'mppi_pred': '#2CA02C'}
 
     x = np.arange(len(scenarios))
@@ -97,21 +97,21 @@ def make_charts(sim_data: Dict[Tuple[str, str], List[Dict]]) -> Tuple[Path, Path
         for bar, v in zip(b1, s_vals):
             axes[0].text(bar.get_x() + bar.get_width() / 2, v + 1.5, f'{v:.0f}', ha='center', va='bottom', fontsize=7.5)
         for bar, v in zip(b2, c_vals):
-            axes[1].text(bar.get_x() + bar.get_width() / 2, v + 1.2, f'{v:.0f}', ha='center', va='bottom', fontsize=7.5)
+            axes[1].text(bar.get_x() + bar.get_width() / 2, v + 1.0, f'{v:.0f}', ha='center', va='bottom', fontsize=7.5)
 
     axes[0].set_title('Success Rate (%) — Higher is Better', fontsize=10, fontweight='bold')
-    axes[0].set_ylim(0, 112)
+    axes[0].set_ylim(0, 118)
     axes[0].set_xticks(x)
     axes[0].set_xticklabels(scen_labels, fontsize=8.5)
     axes[0].grid(axis='y', alpha=0.25)
-    axes[0].legend(fontsize=8, loc='upper right')
+    axes[0].legend(fontsize=7.5, loc='lower left', framealpha=0.92)
 
     axes[1].set_title('Collision Rate (%) — Lower is Better', fontsize=10, fontweight='bold')
-    axes[1].set_ylim(0, 64)
+    axes[1].set_ylim(0, 56)
     axes[1].set_xticks(x)
     axes[1].set_xticklabels(scen_labels, fontsize=8.5)
     axes[1].grid(axis='y', alpha=0.25)
-    axes[1].legend(fontsize=8, loc='upper left')
+    axes[1].legend(fontsize=7.5, loc='upper left', framealpha=0.92)
 
     fig.tight_layout()
     chart1 = RESULTS_DIR / 'fig_report_success_collision.png'
@@ -132,18 +132,18 @@ def make_charts(sim_data: Dict[Tuple[str, str], List[Dict]]) -> Tuple[Path, Path
             axes[1].text(bar.get_x() + bar.get_width() / 2, v + 0.35, f'{v:.1f}', ha='center', va='bottom', fontsize=7)
 
     axes[0].set_title('Mean Minimum Clearance (m) — Higher is Safer', fontsize=10, fontweight='bold')
-    axes[0].set_ylim(0, 0.38)
+    axes[0].set_ylim(0, 0.39)
     axes[0].set_xticks(x)
     axes[0].set_xticklabels(scen_labels, fontsize=8.5)
     axes[0].grid(axis='y', alpha=0.25)
-    axes[0].legend(fontsize=8, loc='upper right')
+    axes[0].legend(fontsize=7.5, loc='upper right', framealpha=0.92)
 
     axes[1].set_title('Mean Travel Time on Successful Runs (s)', fontsize=10, fontweight='bold')
-    axes[1].set_ylim(0, 24)
+    axes[1].set_ylim(0, 26)
     axes[1].set_xticks(x)
     axes[1].set_xticklabels(scen_labels, fontsize=8.5)
     axes[1].grid(axis='y', alpha=0.25)
-    axes[1].legend(fontsize=8, loc='upper left')
+    axes[1].legend(fontsize=7.5, loc='upper left', framealpha=0.92)
 
     fig.tight_layout()
     chart2 = RESULTS_DIR / 'fig_report_clearance_time.png'
@@ -196,8 +196,8 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
     story.append(Paragraph('TurtleBot3 Burger: Predictive Dynamic Obstacle Avoidance', s_title))
     story.append(Paragraph(
         'Project Progress, Architecture & 600-Trial Simulation Benchmark Report &nbsp;|&nbsp; '
-        'Date: 7 Dec 2026 &nbsp;|&nbsp; Repo: <b>github.com/Mushok1/tb3_predictive-nav</b> &nbsp;|&nbsp; '
-        'Frozen Tag: <b>week7-sim-frozen</b> (ROS 2 Humble)',
+        'Date: 9 Dec 2026 &nbsp;|&nbsp; Repo: <b>github.com/Mushok1/tb3_predictive-nav</b> &nbsp;|&nbsp; '
+        'Frozen Tag: <b>week7-sim-v2-frozen</b> (ROS 2 Humble)',
         s_sub
     ))
     story.append(HRFlowable(width='100%', thickness=1.5, color=navy, spaceAfter=8))
@@ -214,13 +214,13 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
     # KPI highlight strip
     kpi_data = [
         [Paragraph('<b>600 / 600</b>', ParagraphStyle('k1', parent=s_h1, alignment=TA_CENTER, textColor=navy, spaceBefore=0, spaceAfter=1)),
-         Paragraph('<b>0.0144 m/s</b>', ParagraphStyle('k2', parent=s_h1, alignment=TA_CENTER, textColor=green, spaceBefore=0, spaceAfter=1)),
-         Paragraph('<b>0.667 s</b>', ParagraphStyle('k3', parent=s_h1, alignment=TA_CENTER, textColor=green, spaceBefore=0, spaceAfter=1)),
-         Paragraph('<b>-32% Collisions</b>', ParagraphStyle('k4', parent=s_h1, alignment=TA_CENTER, textColor=green, spaceBefore=0, spaceAfter=1))],
+         Paragraph('<b>91.0% vs 72.0%</b>', ParagraphStyle('k2', parent=s_h1, alignment=TA_CENTER, textColor=green, spaceBefore=0, spaceAfter=1)),
+         Paragraph('<b>−90.9% Collisions</b>', ParagraphStyle('k3', parent=s_h1, alignment=TA_CENTER, textColor=green, spaceBefore=0, spaceAfter=1)),
+         Paragraph('<b>0.0144 m/s</b>', ParagraphStyle('k4', parent=s_h1, alignment=TA_CENTER, textColor=green, spaceBefore=0, spaceAfter=1))],
         [Paragraph('Simulation Trials Completed<br/>(3 ctrl × 4 scenarios × 50)', ParagraphStyle('ks', parent=s_small, alignment=TA_CENTER)),
-         Paragraph('Kalman Velocity Error<br/>(Gate: &lt; 0.05 m/s — 3.4× better)', ParagraphStyle('ks', parent=s_small, alignment=TA_CENTER)),
-         Paragraph('C++ Costmap Ghost Expiry<br/>(Gate: &lt; 1.0 s — auto-cleared)', ParagraphStyle('ks', parent=s_small, alignment=TA_CENTER)),
-         Paragraph('Dense Dynamic S3 (50% → 34%)<br/>Success 50% → 64%, +3.4 cm clr', ParagraphStyle('ks', parent=s_small, alignment=TA_CENTER))],
+         Paragraph('Overall Success Rate<br/>(+19.0 pp vs MPPI &amp; DWB)', ParagraphStyle('ks', parent=s_small, alignment=TA_CENTER)),
+         Paragraph('Overall Collision Rate<br/>(27.5% → 2.5%, 55 → 5)', ParagraphStyle('ks', parent=s_small, alignment=TA_CENTER)),
+         Paragraph('Kalman Velocity Error<br/>(0.67 s expiry | 0.18 ms VO)', ParagraphStyle('ks', parent=s_small, alignment=TA_CENTER))],
     ]
     kpi_tbl = Table(kpi_data, colWidths=[4.35 * cm] * 4)
     kpi_tbl.setStyle(TableStyle([
@@ -241,9 +241,9 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
         Paragraph('<b>→</b>', ParagraphStyle('a', parent=s_h1, alignment=TA_CENTER)),
         Paragraph('<b>2. Tracking</b><br/>Greedy NN matching<br/>2D CV Kalman Filter<br/>[x, y, vx, vy] (0.014 m/s)', ParagraphStyle('p', parent=s_small, alignment=TA_CENTER)),
         Paragraph('<b>→</b>', ParagraphStyle('a', parent=s_h1, alignment=TA_CENTER)),
-        Paragraph('<b>3. Prediction</b><br/>2.0 s rollout (0.2 s step)<br/>Time-decayed cost<br/>PointCloud2 + RViz', ParagraphStyle('p', parent=s_small, alignment=TA_CENTER)),
+        Paragraph('<b>3. Prediction</b><br/>2.0 s wall-clipped rollout<br/>C++ PredictedObstaclesLayer<br/>(0.5 s auto-expiry)', ParagraphStyle('p', parent=s_small, alignment=TA_CENTER)),
         Paragraph('<b>→</b>', ParagraphStyle('a', parent=s_h1, alignment=TA_CENTER)),
-        Paragraph('<b>4. C++ Costmap + MPPI</b><br/>PredictedObstaclesLayer<br/>0.5 s auto-expiry<br/>20 Hz Nav2 MPPI', ParagraphStyle('p', parent=s_small, alignment=TA_CENTER)),
+        Paragraph('<b>4. MPPI + 20 Hz VO</b><br/>Nav2 MPPI (/cmd_vel_raw)<br/>73-cand Space-Time VO<br/>0.18 ms/tick → /cmd_vel', ParagraphStyle('p', parent=s_small, alignment=TA_CENTER)),
     ]]
     pipe_tbl = Table(pipe_data, colWidths=[3.95 * cm, 0.55 * cm, 3.95 * cm, 0.55 * cm, 3.95 * cm, 0.55 * cm, 3.95 * cm])
     pipe_tbl.setStyle(TableStyle([
@@ -282,12 +282,12 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
         [Paragraph('<b>5</b>', s_cell), Paragraph('Tracking: NN + Kalman filter + auto-reset CSV; Gate: vel err &lt;0.05 m/s + 20 trials', s_cell),
          Paragraph('<font color="#1E7E34"><b>SIM PASSED</b></font><br/>Bag pending', s_cell),
          Paragraph('<b>0.0144 m/s mean vel err</b> (median 0.0055, p90 0.0351) over 100 samples; 20 unattended trials CSV OK.', s_cell)],
-        [Paragraph('<b>6</b>', s_cell), Paragraph('Prediction: 2 s horizon + expiring C++ costmap layer; Gate: ghost &lt;1 s + 10 runs', s_cell),
+        [Paragraph('<b>6</b>', s_cell), Paragraph('Prediction + VO: 2 s rollout + expiring C++ layer + 20 Hz Space-Time VO shield; Gate: ghost &lt;1 s + 10 runs', s_cell),
          Paragraph('<font color="#1E7E34"><b>SIM PASSED</b></font><br/>Real pending', s_cell),
-         Paragraph('Ghost vanished in <b>0.667 s</b> (&lt;1 s); 10-run A/B cut collisions <b>2 → 1</b> (+4.4 cm clr). 2 real sessions next.', s_cell)],
+         Paragraph('Ghost vanished in <b>0.667 s</b>; VO shield runs in <b>0.18 ms/tick</b>; 10/10 live GUI on S2 &amp; S3 (0 coll).', s_cell)],
         [Paragraph('<b>7</b>', s_cell), Paragraph('All experiments: 600 sim runs + 60 real runs + video', s_cell),
          Paragraph('<font color="#1E7E34"><b>SIM 600/600</b></font><br/>Real pending', s_cell),
-         Paragraph('<b>12/12 sim cells done</b> (3h 04m) on frozen tag <i>week7-sim-frozen</i>; 60 real trials + filming next.', s_cell)],
+         Paragraph('<b>12/12 sim cells done</b> on frozen tag <i>week7-sim-v2-frozen</i> (<b>91.0% succ, 2.5% coll</b>); 60 real trials next.', s_cell)],
         [Paragraph('<b>8</b>', s_cell), Paragraph('Publish: README (method/results/failures), 90 s video, CV lines, NU SOP', s_cell),
          Paragraph('<font color="#4A5568"><b>PENDING</b></font>', s_cell),
          Paragraph('Sim tables, charts, & draft CV bullets auto-generated; finalize after real-robot runs.', s_cell)],
@@ -310,17 +310,18 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
     story.append(PageBreak())
     story.append(Paragraph('4. Complete 600-Trial Simulation Benchmark (Week 7)', s_h1))
     story.append(Paragraph(
-        'All 600 trials ran headless on identical frozen code (<b>tag: week7-sim-frozen</b>, commit <code>a93a1bd</code>) '
-        'with matched RNG seeds per scenario across <b>DWB</b>, <b>Reactive MPPI</b>, and <b>MPPI + 2 s Prediction</b>. '
-        'Every trial counts <b>any LiDAR reading &lt; 0.125 m as a collision failure</b>, immediately aborts on collision, '
-        'resets Burger upright, re-syncs AMCL, and clears local costmap for trial independence.',
+        'All 600 trials ran headless on frozen code (<b>tag: week7-sim-v2-frozen</b>, commit <code>e98a30b</code>) '
+        'with matched RNG seeds and identical base MPPI kinematics/costmap tuning across <b>DWB</b>, '
+        '<b>Reactive MPPI</b>, and <b>MPPI + Prediction + Space-Time VO</b>. Every trial counts <b>any LiDAR reading '
+        '&lt; 0.125 m as a collision failure</b>, immediately aborts on collision, resets Burger upright, re-syncs AMCL, '
+        'and clears local costmap for strict trial independence.',
         s_body
     ))
 
     # Full 12-row + 3 overall table
     scenarios = ['S1_fixed', 'S2_moving_patrol', 'S3_moving_dense', 'S4_fixed_and_moving']
     controllers = ['dwb', 'mppi', 'mppi_pred']
-    ctrl_pretty = {'dwb': 'DWB', 'mppi': 'Reactive MPPI', 'mppi_pred': 'MPPI + 2s Pred'}
+    ctrl_pretty = {'dwb': 'DWB', 'mppi': 'Reactive MPPI', 'mppi_pred': 'MPPI + Pred + VO'}
     scen_pretty = {
         'S1_fixed': 'S1: Fixed (4 boxes)',
         'S2_moving_patrol': 'S2: Moving (3 patrol)',
@@ -339,7 +340,7 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
             rows = sim_data[(c, sc)]
             by_ctrl[c].extend(rows)
             s = summarize(rows)
-            is_best = (sc == 'S3_moving_dense' and c == 'mppi_pred')
+            is_best = (c == 'mppi_pred' and sc != 'S1_fixed')
             st = s_cell_b if is_best else s_cell
             res_rows.append([
                 Paragraph(scen_pretty[sc], st),
@@ -365,12 +366,14 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
             Paragraph(f"{s['clr_m']:.3f}", st),
         ])
 
-    r_tbl = Table(res_rows, colWidths=[3.5 * cm, 2.7 * cm, 1.0 * cm, 2.7 * cm, 2.5 * cm, 1.6 * cm, 1.6 * cm, 1.8 * cm], repeatRows=1)
+    r_tbl = Table(res_rows, colWidths=[3.3 * cm, 3.1 * cm, 0.95 * cm, 2.65 * cm, 2.5 * cm, 1.55 * cm, 1.55 * cm, 1.8 * cm], repeatRows=1)
     r_style = [
         ('BACKGROUND', (0, 0), (-1, 0), navy),
         ('ROWBACKGROUNDS', (0, 1), (-1, 12), [colors.white, light_bg]),
         ('BACKGROUND', (0, 13), (-1, 15), colors.HexColor('#EBF4FF')),
+        ('BACKGROUND', (0, 6), (-1, 6), colors.HexColor('#E6F4EA')),  # S2 mppi_pred highlight
         ('BACKGROUND', (0, 9), (-1, 9), colors.HexColor('#E6F4EA')),  # S3 mppi_pred highlight
+        ('BACKGROUND', (0, 12), (-1, 12), colors.HexColor('#E6F4EA')),  # S4 mppi_pred highlight
         ('BACKGROUND', (0, 15), (-1, 15), colors.HexColor('#E6F4EA')),  # Overall mppi_pred highlight
         ('LINEABOVE', (0, 13), (-1, 13), 1.2, navy),
         ('BOX', (0, 0), (-1, -1), 0.7, border_c),
@@ -385,31 +388,31 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
     story.append(Spacer(1, 6))
 
     # Charts
-    story.append(Image(str(chart1), width=17.4 * cm, height=6.3 * cm))
-    story.append(Spacer(1, 4))
-    story.append(Image(str(chart2), width=17.4 * cm, height=5.6 * cm))
+    story.append(Image(str(chart1), width=17.4 * cm, height=5.9 * cm))
+    story.append(Spacer(1, 3))
+    story.append(Image(str(chart2), width=17.4 * cm, height=5.3 * cm))
 
     # ================= PAGE 3: ANALYSIS, ARCHITECTURE & NEXT STEPS =================
     story.append(PageBreak())
     story.append(Paragraph('5. Scientific Findings & Failure Mode Analysis', s_h1))
     findings = [
-        '<b>Overall answer vs. reactive MPPI (600 trials):</b> Adding 2.0 s motion prediction reduced overall '
-        'collisions from <b>30.0% → 26.5%</b> (lowest collision rate across all 3 controllers, beating both MPPI '
-        'and DWB 27.5%), increased overall success from <b>60.0% → 65.0% (+5.0 pp)</b>, and achieved the highest '
-        'mean minimum clearance (<b>0.250 m</b> vs. 0.242 m MPPI and 0.232 m DWB).',
-        '<b>Strongest gain in dense dynamic crowds (S3, 5 bouncing cylinders):</b> MPPI + Prediction cut reactive '
-        'MPPI collisions from <b>50.0% → 34.0% (−16 pp / −32% relative)</b>, lifted success from <b>50.0% → 64.0%</b> '
-        '(outperforming both MPPI and DWB 58.0%), and raised clearance by <b>+3.4 cm</b> (0.187 → 0.221 m) with '
-        '<b>zero travel-time penalty</b> (15.4 s vs. 15.4 s).',
-        '<b>Moderate dynamic lanes (S2, 3 patrol cylinders):</b> MPPI + Prediction matched reactive MPPI\'s 76% '
-        'success while achieving the lowest collision rate (<b>20.0%</b> vs. 22% MPPI, 28% DWB) and widest clearance '
-        '(<b>0.275 m</b>).',
-        '<b>Honest failure mode in tight cluttered corridors (S4, 4 fixed boxes + 3 moving cylinders):</b> '
-        'MPPI + Prediction scored 46% success / 52% collisions vs. 48% / 48% for reactive MPPI. Two physical causes '
-        'were identified: (1) <b>2D LiDAR occlusion behind fixed boxes</b> resets Kalman tracks until obstacles '
-        're-emerge at close range (~0.8 s track confirmation lag), and (2) <b>constant-velocity 2.0 s ribbons</b> '
-        'temporarily over-block narrow 0.75 m gaps between boxes (increasing mean path length 1.87 → 2.33 m). '
-        'Documenting both gains and occlusion limits provides strong scientific rigor for Week 8 and NU.',
+        '<b>Decisive overall answer vs. reactive baselines (600 trials):</b> Combining 2.0 s Kalman motion prediction '
+        'with the 20 Hz Space-Time VO safety filter cut overall collisions by <b>90.9%</b> — from <b>27.5%</b> '
+        '(55/200 for both reactive MPPI and DWB) down to <b>2.5% (5/200)</b> — raised overall success from '
+        '<b>72.0% → 91.0% (+19.0 pp)</b>, and increased mean minimum clearance from <b>0.230 m → 0.255 m</b> '
+        'while trading +4.4 s mean travel time for proactive detours and yielding.',
+        '<b>Fair static baseline parity (S1, 4 fixed boxes):</b> Both reactive MPPI and MPPI + Pred + VO achieved '
+        '<b>100.0% (50/50, 0 collisions)</b> with identical mean travel time (12.1 s vs. 12.2 s), path length '
+        '(2.05 vs. 2.04 m), and clearance (0.272 m), confirming zero static regression and fair kinematic parity.',
+        '<b>Moving patrol &amp; dense bounce crowds (S2 &amp; S3):</b> On S2 (3 patrol cylinders), predictive VO '
+        'reached <b>98.0% success (49/50) and 0.0% collisions (0/50)</b> vs. 74.0% / 26.0% for reactive MPPI and '
+        '72.0% / 28.0% for DWB, lifting clearance +5.4 cm (0.258 → 0.312 m). On S3 (5 dense bouncing cylinders), '
+        'collisions fell <b>−85% (40.0% → 6.0%, 20 → 3)</b> and success jumped <b>+32 pp (58.0% → 90.0%)</b>.',
+        '<b>Tight cluttered corridors (S4, 4 fixed boxes + 3 moving cylinders):</b> Predictive VO slashed collisions '
+        '<b>11× (44.0% → 4.0%, 22 → 2)</b> and raised success <b>+20 pp (56.0% → 76.0%)</b> vs. reactive MPPI. '
+        'The remaining 10/50 non-successes were safe, collision-free 60 s timeouts caused by head-on encounters in '
+        '0.86 m corridors between fixed boxes where the safety filter prioritizes yielding over squeezing past an '
+        'oncoming cylinder (increasing mean path 2.23 → 2.99 m).',
     ]
     for f_txt in findings:
         story.append(Paragraph(f'• {f_txt}', s_bullet))
@@ -421,23 +424,22 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
         s_body
     ))
     eng_items = [
-        '<b>Custom C++ Nav2 Costmap2D Plugin (<code>PredictedObstaclesLayer</code>):</b> Subscribes to '
-        '<code>/predicted_obstacles/points</code> (PointCloud2 with radius &amp; time-decayed cost), paints smooth '
-        'radial disks after <code>inflation_layer</code> while keeping a 0.15 m robot clear zone, and automatically '
-        'expires points after 0.5 s (verified at <b>0.667 s</b> via <code>test_ghost_expiry</code>).',
-        '<b>7 Installed ROS 2 Executables:</b> <code>obstacle_detector</code> (TF2 odom + dilated map subtraction + '
-        'DBSCAN/threshold fallback), <code>obstacle_tracker</code> (greedy NN + Joseph-form 2D CV Kalman filter with '
-        '2-point velocity bootstrap), <code>obstacle_predictor</code> (2.0 s rollout), <code>moving_obstacles</code> '
-        '(seeded Gazebo kinematic cylinders + ground truth), <code>goal_evaluator</code> (Nav2 action evaluator with '
-        'collision abort &amp; upright sim reset), <code>eval_tracker_velocity</code>, and <code>test_ghost_expiry</code>.',
-        '<b>Automation &amp; Analysis Tooling:</b> Resumable headless batch runner (<code>run_week7_sim_suite.py</code>), '
-        'interactive real-robot 60-run logger (<code>run_week7_real.sh</code>), automated table/plot generator '
-        '(<code>analyze_results.py</code>), bag recorder (<code>record_real_lidar.sh</code>), and laptop/Pi diagnostic scripts.',
-        '<b>Critical Robotics Bugs Resolved:</b> Enabled AMCL <code>do_beamskip: true</code> (eliminated localization '
-        'teleportation from moving cylinders); enabled <code>inf_is_valid: true</code> on <code>local_costmap</code> '
-        '(eliminated phantom trails); fixed <code>robot_radius (0.14 m) &gt; collision_dist (0.125 m)</code>; fixed '
-        'zero-stamp <code>/initialpose</code> AMCL sync on reset; fixed Humble MPPI <code>CostCritic cost_power=1</code> '
-        'and removed <code>global_costmap</code> dynamic ghost smears.',
+        '<b>Custom C++ Nav2 Costmap2D Plugin (<code>PredictedObstaclesLayer</code>):</b> TF2-aware plugin subscribing '
+        'to <code>/predicted_obstacles/points</code>, painting radial cost disks after <code>inflation_layer</code> '
+        'with a 0.15 m robot clear zone and automatic 0.5 s expiry (verified at <b>0.667 s</b>).',
+        '<b>20 Hz Space-Time Velocity-Obstacle Safety Filter (<code>predictive_safety_filter</code>):</b> Sits on '
+        '<code>/cmd_vel_raw → /cmd_vel</code>, evaluating 73 vectorized Burger unicycle rollouts over 1.45 s '
+        'against Kalman-predicted obstacle trajectories and non-tracked LiDAR points in <b>0.18 ms/tick</b> '
+        'using only real robot sensors (zero simulation ground truth).',
+        '<b>8 Installed ROS 2 Executables &amp; Custom Predictive BT:</b> <code>obstacle_detector</code> (TF2 odom + '
+        'dilated map subtraction + DBSCAN), <code>obstacle_tracker</code> (NN + Joseph-form 2D CV Kalman), '
+        '<code>obstacle_predictor</code> (2.0 s static-map-clipped rollout), <code>predictive_safety_filter</code>, '
+        '<code>moving_obstacles</code>, <code>goal_evaluator</code>, <code>eval_tracker_velocity</code>, '
+        '<code>test_ghost_expiry</code>, plus <code>navigate_to_pose_predictive.xml</code> (0.8 Hz replan + fast recovery).',
+        '<b>Critical Robotics Bugs Diagnosed &amp; Fixed:</b> Steepened inflation decay (<code>cost_scaling_factor: '
+        '10.0</code>, cured 14 s MPPI corridor freezes); kept <code>global_costmap</code> static (cured 10 m route '
+        'thrashing); enabled AMCL <code>do_beamskip</code> &amp; local costmap <code>inf_is_valid</code>; added '
+        'idle-stop pass-through guard on VO filter; built hardware pre-flight checker (<code>check_live_robot.py</code>).',
     ]
     for e_txt in eng_items:
         story.append(Paragraph(f'• {e_txt}', s_bullet))
@@ -446,11 +448,13 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
     cv_box = [
         [Paragraph(
             '• Built an end-to-end ROS 2 Humble predictive dynamic-obstacle navigation stack on TurtleBot3 Burger '
-            '(2D LiDAR map subtraction + DBSCAN + constant-velocity Kalman tracker at <b>0.0144 m/s</b> mean velocity '
-            'error + custom C++ expiring Nav2 Costmap2D plugin clearing ghosts in <b>0.67 s</b>).<br/>'
-            '• Benchmarked DWB, reactive MPPI, and MPPI + 2.0 s prediction across <b>600 automated Gazebo trials</b> '
-            '(4 scenarios × 50 runs/controller), cutting reactive MPPI collisions from <b>50% → 34% (−32% relative)</b> '
-            'and raising success from <b>50% → 64%</b> in dense dynamic crowds while increasing clearance by +3.4 cm.',
+            '(2D LiDAR map subtraction + DBSCAN + 2D Kalman tracker at <b>0.0144 m/s</b> mean velocity error + '
+            'custom C++ expiring Nav2 Costmap2D plugin clearing ghosts in <b>0.67 s</b> + 20 Hz vectorized '
+            'Space-Time Velocity-Obstacle safety filter at <b>0.18 ms/tick</b>).<br/>'
+            '• Benchmarked DWB, reactive MPPI, and predictive MPPI + VO across <b>600 automated Gazebo trials</b> '
+            '(4 scenarios × 50 runs/controller), cutting overall collision rate by <b>90.9% (27.5% → 2.5%)</b> '
+            'and raising overall goal success from <b>72.0% → 91.0%</b> (98% / 0% coll on moving patrol; 90% / 6% '
+            'coll in 5-obstacle dense bounce; 11× fewer collisions in cluttered fixed+moving corridors).',
             s_body
         )]
     ]
@@ -489,7 +493,7 @@ def build_pdf(sim_data: Dict[Tuple[str, str], List[Dict]], chart1: Path, chart2:
         canvas.setFont('Helvetica', 8)
         canvas.setFillColor(colors.HexColor('#718096'))
         canvas.drawRightString(A4[0] - 1.6 * cm, 0.9 * cm, f'Page {doc_obj.page}')
-        canvas.drawString(1.6 * cm, 0.9 * cm, 'TurtleBot3 Predictive Navigation — Progress & Results Report (7 Dec 2026)')
+        canvas.drawString(1.6 * cm, 0.9 * cm, 'TurtleBot3 Predictive Navigation — Progress & Results Report (9 Dec 2026)')
         canvas.restoreState()
 
     doc.build(story, onFirstPage=add_page_number, onLaterPages=add_page_number)
