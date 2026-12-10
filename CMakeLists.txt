@@ -82,6 +82,21 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
   RENAME predictive_safety_filter
 )
+install(PROGRAMS
+  tb3_predictive_nav/estop.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME estop
+)
+install(PROGRAMS
+  tb3_predictive_nav/carto_map_publisher.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME carto_map_publisher
+)
+install(PROGRAMS
+  tb3_predictive_nav/wait_for_robot.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME wait_for_robot
+)
 
 # Launch, config, worlds, and maps
 install(DIRECTORY launch config worlds maps

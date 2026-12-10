@@ -5,10 +5,10 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import IfCondition
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 from launch_ros.descriptions import ParameterFile
 from nav2_common.launch import RewrittenYaml
@@ -22,6 +22,7 @@ def generate_launch_description():
     map_yaml = LaunchConfiguration('map')
     params_file = LaunchConfiguration('params_file')
     rviz = LaunchConfiguration('rviz')
+    slam = LaunchConfiguration('slam')
 
     default_map = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
     default_params = os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml')
@@ -60,6 +61,16 @@ def generate_launch_description():
             'params_file': params_file,
             'use_composition': 'False',
         }.items(),
+        condition=UnlessCondition(slam),
+    )
+
+    # slam:=true -> no preloaded map: Cartographer provides /map and map->odom instead of AMCL
+    slam_cmd = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(pkg_self, 'launch', 'cartographer_slam.launch.py')
+        ),
+        launch_arguments={'use_sim_time': use_sim_time}.items(),
+        condition=IfCondition(slam),
     )
 
     nav_nodes = [
@@ -149,7 +160,11 @@ def generate_launch_description():
         DeclareLaunchArgument('map', default_value=default_map),
         DeclareLaunchArgument('params_file', default_value=default_params),
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('slam', default_value='false'),
         localization_cmd,
+        slam_cmd,
         *nav_nodes,
-        rviz_node,
+        # In SLAM mode start RViz after Cartographer's map frame exists (else RViz can stay blank)
+        TimerAction(period=PythonExpression(["12.0 if '", slam, "' == 'true' else 0.1"]),
+                    actions=[rviz_node]),
     ])

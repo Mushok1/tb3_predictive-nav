@@ -40,4 +40,12 @@ def generate_launch_description():
             parameters=[default_cfg],
             remappings=[('/cmd_vel', cmd_vel_topic)],
         ),
+        # Emergency stop: B = stop + cancel Nav2 goals, START = release, auto-stop if controller drops
+        Node(
+            package='tb3_predictive_nav',
+            executable='estop',
+            name='estop',
+            output='screen',
+            parameters=[{'cmd_vel': cmd_vel_topic}],
+        ),
     ])

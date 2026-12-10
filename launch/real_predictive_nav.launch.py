@@ -7,11 +7,15 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            RegisterEventHandler)
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+
+from tb3_predictive_nav.slam_params import make_slam_params
 
 
 def generate_launch_description():
@@ -24,17 +28,25 @@ def generate_launch_description():
     horizon_sec = LaunchConfiguration('horizon_sec')
     rviz = LaunchConfiguration('rviz')
 
-    nav2_cmd = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pkg_self, 'launch', 'nav2_predictive.launch.py')
-        ),
-        launch_arguments={
-            'use_sim_time': 'false',
-            'map': map_yaml,
-            'params_file': params_file,
-            'rviz': rviz,
-        }.items(),
-    )
+    def _nav2(context, *args, **kwargs):
+        slam = LaunchConfiguration('slam').perform(context).strip().lower() in ('true', '1', 'yes')
+        params = params_file.perform(context)
+        if slam:
+            params = make_slam_params(params)  # + live obstacle layer in global costmap
+        return [IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_self, 'launch', 'nav2_predictive.launch.py')
+            ),
+            launch_arguments={
+                'use_sim_time': 'false',
+                'map': map_yaml,
+                'params_file': params,
+                'rviz': rviz,
+                'slam': 'true' if slam else 'false',
+            }.items(),
+        )]
+
+    nav2_cmd = OpaqueFunction(function=_nav2)
 
     detector = Node(
         package='tb3_predictive_nav',
@@ -87,14 +99,20 @@ def generate_launch_description():
         }],
     )
 
+    gate = Node(package='tb3_predictive_nav', executable='wait_for_robot',
+                name='wait_for_robot', output='screen')
+
     return LaunchDescription([
         DeclareLaunchArgument('map', default_value=default_map),
         DeclareLaunchArgument('params_file', default_value=default_params),
         DeclareLaunchArgument('horizon_sec', default_value='2.0'),
         DeclareLaunchArgument('rviz', default_value='true'),
-        nav2_cmd,
-        detector,
-        tracker,
-        predictor,
-        safety_filter,
+        DeclareLaunchArgument('slam', default_value='false',
+                              description='true = no preloaded map, live Cartographer SLAM'),
+        # Start gate: only bring up the stack once /scan + odom TF + laser TF flow
+        gate,
+        RegisterEventHandler(OnProcessExit(
+            target_action=gate,
+            on_exit=lambda event, ctx: [nav2_cmd, detector, tracker, predictor, safety_filter]
+            if event.returncode == 0 else [])),
     ])
