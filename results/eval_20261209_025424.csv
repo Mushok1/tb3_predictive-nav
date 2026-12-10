@@ -1,0 +1,2 @@
+goal_idx,target_x,target_y,target_yaw,nav2_status,collision,success,elapsed_sec,path_length_m,min_clearance_m
+1,1.1,-1.1,1.57,SUCCEEDED,False,True,48.5,4.062,0.172
