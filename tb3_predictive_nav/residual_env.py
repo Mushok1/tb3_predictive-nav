@@ -1,0 +1,263 @@
+#!/usr/bin/env python3
+"""Gymnasium environment for training the residual policy in Gazebo (Nav2 stays in the loop).
+
+Requires a running sim stack in residual train mode, e.g.
+    ros2 launch tb3_predictive_nav week6_pred.launch.py gui:=false rviz:=false \
+        scenario:=both residual_mode:=train pool_size:=5
+
+One env step = one /rl/obs message (10 Hz sim time):
+    publish action on /rl/action -> wait for the next /rl/obs -> reward.
+
+Episode (domain randomization on every reset):
+  * random start + goal in free space of the 3 x 3 m arena (>= min_goal_dist apart),
+  * 1..pool_size moving cylinders, random seed / speeds / bounce-or-patrol motion,
+  * Nav2 NavigateToPose to the goal; the policy only corrects MPPI's command.
+Termination: Nav2 SUCCEEDED (success), LiDAR < collision_dist (collision, same rule as the
+600-run benchmark), Nav2 ABORTED/CANCELED (failure); truncation after max_episode_sec.
+
+Reward per step:
+    + w_progress * (d_prev - d)        progress towards the goal (m)
+    - w_time                          time cost
+    - w_clear * max(0, c0 - scan_min) / c0   proximity penalty
+    - w_act * |a|^2                   stay close to MPPI unless it helps
+  terminal: + r_success, - r_collision, - r_fail
+"""
+
+import json
+import math
+import random
+import time
+from typing import Optional
+
+import gymnasium as gym
+import numpy as np
+import rclpy
+from gymnasium import spaces
+from nav2_msgs.action import NavigateToPose
+from geometry_msgs.msg import PoseStamped
+from rclpy.time import Time
+from std_msgs.msg import Float32MultiArray, String
+from tf2_ros import Buffer, TransformException, TransformListener
+
+from tb3_predictive_nav.goal_evaluator import GoalEvaluator, yaw_to_quaternion
+from tb3_predictive_nav.moving_obstacles import ARENA_HALF, FIXED_BOXES
+from tb3_predictive_nav.residual_policy import OBS_DIM
+
+SUCCEEDED, CANCELED, ABORTED = 4, 5, 6
+
+
+class _EnvNode(GoalEvaluator):
+    """GoalEvaluator (sim reset, collision detection, Nav2 client) + RL topics."""
+
+    def __init__(self, collision_dist: float):
+        super().__init__(collision_dist=collision_dist, stop_on_collision=True)
+        self.obs: Optional[np.ndarray] = None
+        self.obs_count = 0
+        self.create_subscription(Float32MultiArray, '/rl/obs', self._obs_cb, 10)
+        self.action_pub = self.create_publisher(Float32MultiArray, '/rl/action', 10)
+        self.rand_pub = self.create_publisher(String, '/sim_obstacles/randomize', 10)
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+
+    def _obs_cb(self, msg: Float32MultiArray) -> None:
+        self.obs = np.asarray(msg.data, dtype=np.float32)
+        self.obs_count += 1
+
+    def robot_xy(self):
+        try:
+            t = self.tf_buffer.lookup_transform('map', 'base_footprint', Time()).transform.translation
+            return t.x, t.y
+        except TransformException:
+            return None
+
+
+class ResidualNavEnv(gym.Env):
+    metadata = {'render_modes': []}
+
+    def __init__(self, seed: int = 0, include_fixed_boxes: bool = True, pool_size: int = 5,
+                 min_obstacles: int = 1, speed_range=(0.05, 0.30), min_goal_dist: float = 1.6,
+                 max_episode_sec: float = 60.0, collision_dist: float = 0.125,
+                 w_progress: float = 10.0, w_time: float = 0.01, w_clear: float = 0.3,
+                 clear_c0: float = 0.25, w_act: float = 0.02, r_success: float = 10.0,
+                 r_collision: float = 15.0, r_fail: float = 5.0):
+        super().__init__()
+        if not rclpy.ok():
+            rclpy.init()
+        self.node = _EnvNode(collision_dist)
+        self.rng = random.Random(seed)
+        self.include_fixed_boxes = include_fixed_boxes
+        self.pool_size = pool_size
+        self.min_obstacles = min_obstacles
+        self.speed_range = speed_range
+        self.min_goal_dist = min_goal_dist
+        self.max_episode_sec = max_episode_sec
+        self.w = dict(progress=w_progress, time=w_time, clear=w_clear, c0=clear_c0, act=w_act,
+                      success=r_success, collision=r_collision, fail=r_fail)
+        self.observation_space = spaces.Box(-2.0, 2.0, shape=(OBS_DIM,), dtype=np.float32)
+        self.action_space = spaces.Box(-1.0, 1.0, shape=(2,), dtype=np.float32)
+
+        self.goal_handle = None
+        self.result_future = None
+        self.goal_xy = (0.0, 0.0)
+        self.prev_dist = 0.0
+        self.t_start = None
+        self.episode = 0
+        self.stats = {}
+
+    # ------------------------------------------------------------------ helpers
+    def _spin(self, sec: float) -> None:
+        end = time.monotonic() + sec
+        while time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.02)
+
+    def _free(self, x: float, y: float, margin: float = 0.30) -> bool:
+        lim = ARENA_HALF - margin
+        if abs(x) > lim or abs(y) > lim:
+            return False
+        if self.include_fixed_boxes:
+            for cx, cy, sx, sy in FIXED_BOXES:
+                if abs(x - cx) < sx / 2 + margin and abs(y - cy) < sy / 2 + margin:
+                    return False
+        return True
+
+    def _sample_free(self):
+        for _ in range(2000):
+            x = self.rng.uniform(-ARENA_HALF, ARENA_HALF)
+            y = self.rng.uniform(-ARENA_HALF, ARENA_HALF)
+            if self._free(x, y):
+                return x, y
+        return -1.1, -1.1
+
+    def _cancel_goal(self) -> None:
+        if self.goal_handle is not None and self.result_future is not None \
+                and not self.result_future.done():
+            fut = self.goal_handle.cancel_goal_async()
+            end = time.monotonic() + 2.0
+            while not fut.done() and time.monotonic() < end:
+                rclpy.spin_once(self.node, timeout_sec=0.02)
+        self.goal_handle = None
+        self.result_future = None
+
+    def _send_action(self, a) -> None:
+        self.node.action_pub.publish(Float32MultiArray(data=[float(a[0]), float(a[1])]))
+
+    def _wait_obs(self, timeout: float = 2.0) -> np.ndarray:
+        n0 = self.node.obs_count
+        end = time.monotonic() + timeout
+        while self.node.obs_count == n0 and time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.01)
+        if self.node.obs is None:
+            return np.zeros(OBS_DIM, dtype=np.float32)
+        return np.clip(self.node.obs, -2.0, 2.0)
+
+    def _goal_dist(self) -> float:
+        xy = self.node.robot_xy()
+        if xy is None:
+            return self.prev_dist
+        return math.hypot(self.goal_xy[0] - xy[0], self.goal_xy[1] - xy[1])
+
+    # ------------------------------------------------------------------ gym API
+    def reset(self, *, seed: Optional[int] = None, options=None):
+        super().reset(seed=seed)
+        if seed is not None:
+            self.rng.seed(seed)
+        self._cancel_goal()
+        self._send_action([0.0, 0.0])
+
+        sx, sy = self._sample_free()
+        for _ in range(200):
+            gx, gy = self._sample_free()
+            if math.hypot(gx - sx, gy - sy) >= self.min_goal_dist:
+                break
+        syaw = self.rng.uniform(-math.pi, math.pi)
+
+        # new obstacle layout first (kept clear of the robot start), then the robot
+        cfg = {
+            'seed': self.rng.randrange(1_000_000),
+            'num_obstacles': self.rng.randint(self.min_obstacles, self.pool_size),
+            'min_speed': self.speed_range[0],
+            'max_speed': self.rng.uniform(self.speed_range[0] + 0.05, self.speed_range[1]),
+            'mode': self.rng.choice(['bounce', 'patrol']),
+            'robot_x': sx, 'robot_y': sy,
+        }
+        self.node.rand_pub.publish(String(data=json.dumps(cfg)))
+        self._spin(0.2)
+        self.node.reset_sim_robot(sx, sy, syaw)
+
+        goal = NavigateToPose.Goal()
+        pose = PoseStamped()
+        pose.header.frame_id = 'map'
+        pose.header.stamp = self.node.get_clock().now().to_msg()
+        pose.pose.position.x, pose.pose.position.y = gx, gy
+        gyaw = math.atan2(gy - sy, gx - sx)
+        _, _, qz, qw = yaw_to_quaternion(gyaw)
+        pose.pose.orientation.z, pose.pose.orientation.w = qz, qw
+        goal.pose = pose
+        if not self.node._client.wait_for_server(timeout_sec=15.0):
+            raise RuntimeError('navigate_to_pose server not available - is the sim stack running?')
+        send = self.node._client.send_goal_async(goal)
+        end = time.monotonic() + 5.0
+        while not send.done() and time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.02)
+        self.goal_handle = send.result()
+        self.result_future = self.goal_handle.get_result_async() if (
+            self.goal_handle is not None and self.goal_handle.accepted) else None
+
+        self.goal_xy = (gx, gy)
+        self.node._reset_metrics()
+        self.node._tracking = True
+        self.prev_dist = math.hypot(gx - sx, gy - sy)
+        self.t_start = self.node.get_clock().now()
+        self.episode += 1
+        self.stats = dict(start=(sx, sy), goal=(gx, gy), obstacles=cfg['num_obstacles'],
+                          mode=cfg['mode'], max_speed=round(cfg['max_speed'], 2))
+        return self._wait_obs(), dict(self.stats)
+
+    def step(self, action):
+        a = np.clip(np.asarray(action, dtype=np.float32), -1.0, 1.0)
+        self._send_action(a)
+        obs = self._wait_obs()
+
+        d = self._goal_dist()
+        scan_min = self.node._latest_scan_min
+        w = self.w
+        reward = w['progress'] * (self.prev_dist - d) - w['time'] \
+            - w['clear'] * max(0.0, w['c0'] - scan_min) / w['c0'] \
+            - w['act'] * float(np.dot(a, a))
+        self.prev_dist = d
+
+        terminated, truncated, outcome = False, False, None
+        if self.node._collision:
+            terminated, outcome = True, 'collision'
+            reward -= w['collision']
+        elif self.result_future is None:
+            terminated, outcome = True, 'rejected'
+            reward -= w['fail']
+        elif self.result_future.done():
+            status = self.result_future.result().status
+            terminated = True
+            if status == SUCCEEDED:
+                outcome = 'success'
+                reward += w['success']
+            else:
+                outcome = 'aborted'
+                reward -= w['fail']
+        else:
+            elapsed = (self.node.get_clock().now() - self.t_start).nanoseconds * 1e-9
+            if elapsed > self.max_episode_sec:
+                truncated, outcome = True, 'timeout'
+
+        info = {}
+        if terminated or truncated:
+            self.node._tracking = False
+            self._cancel_goal()
+            self._send_action([0.0, 0.0])
+            self.node._stop_robot()
+            elapsed = (self.node.get_clock().now() - self.t_start).nanoseconds * 1e-9
+            info = dict(self.stats, outcome=outcome, elapsed=round(elapsed, 1),
+                        min_clearance=round(self.node._min_clearance, 3))
+        return obs, float(reward), terminated, truncated, info
+
+    def close(self) -> None:
+        self._cancel_goal()
+        self.node.destroy_node()

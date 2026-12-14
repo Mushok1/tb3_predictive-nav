@@ -142,6 +142,9 @@ class MovingObstaclesNode(Node):
         self.declare_parameter('update_rate', 20.0)
         self.declare_parameter('robot_spawn_x', -1.10)
         self.declare_parameter('robot_spawn_y', -1.10)
+        # RL training: spawn this many cylinders once; /sim_obstacles/randomize re-lays out
+        # up to pool_size of them per episode and parks the rest outside the arena.
+        self.declare_parameter('pool_size', 0)
 
         self.num_obstacles = int(self.get_parameter('num_obstacles').value)
         self.min_speed = float(self.get_parameter('min_speed').value)
@@ -169,8 +172,11 @@ class MovingObstaclesNode(Node):
         self.set_state_cli = self._connect_set_state_client()
 
         self.obstacles: List[CylinderObstacle] = self._init_obstacles()
+        self.pool_size = max(int(self.get_parameter('pool_size').value), len(self.obstacles))
+        self.parked: List[CylinderObstacle] = [self._parked(i) for i in range(len(self.obstacles), self.pool_size)]
         self._spawned_names: List[str] = []
         self._spawn_all()
+        self.create_subscription(String, '/sim_obstacles/randomize', self._randomize_cb, 10)
 
         self._last_time = None
         self.timer = self.create_timer(1.0 / self.update_rate, self._step)
@@ -272,7 +278,7 @@ class MovingObstaclesNode(Node):
         if not self.spawn_cli.wait_for_service(timeout_sec=15.0):
             raise RuntimeError('Gazebo /spawn_entity service not available.')
 
-        for obs in self.obstacles:
+        for obs in self.obstacles + self.parked:
             # Delete stale obstacle of same name if a previous run crashed
             if self.delete_cli.wait_for_service(timeout_sec=1.0):
                 del_req = DeleteEntity.Request()
@@ -297,6 +303,49 @@ class MovingObstaclesNode(Node):
             else:
                 msg = res.status_message if res else 'timeout'
                 self.get_logger().warn(f'Spawn {obs.name} status: {msg}')
+
+    def _parked(self, i: int) -> CylinderObstacle:
+        return CylinderObstacle(name=f'dyn_obs_{i}', x=10.0 + 0.5 * i, y=10.0, vx=0.0, vy=0.0,
+                                radius=self.radius, height=self.height, speed=0.0)
+
+    def _randomize_cb(self, msg: String) -> None:
+        """Re-lay out the cylinders for a new episode (JSON: seed, num_obstacles, min_speed,
+        max_speed, mode, robot_x, robot_y - all optional)."""
+        try:
+            cfg = json.loads(msg.data) if msg.data else {}
+        except ValueError:
+            self.get_logger().warn('randomize: bad JSON, ignored')
+            return
+        self.seed = int(cfg.get('seed', self.seed + 1))
+        self.num_obstacles = min(int(cfg.get('num_obstacles', self.num_obstacles)), self.pool_size)
+        self.min_speed = float(cfg.get('min_speed', self.min_speed))
+        self.max_speed = float(cfg.get('max_speed', self.max_speed))
+        self.mode = str(cfg.get('mode', self.mode)).strip().lower()
+        self.robot_spawn = (float(cfg.get('robot_x', self.robot_spawn[0])),
+                            float(cfg.get('robot_y', self.robot_spawn[1])))
+        self.rng = random.Random(self.seed)
+        active = self._init_obstacles()
+        self.parked = [self._parked(i) for i in range(len(active), self.pool_size)]
+        self.obstacles = active
+        self._last_time = None
+        for obs in self.obstacles + self.parked:   # jump everything to its new start pose now
+            self._send_state(obs)
+        self.get_logger().info(f'randomized: {len(active)} cylinders, mode={self.mode}, '
+                               f'speed=[{self.min_speed:.2f}, {self.max_speed:.2f}], seed={self.seed}')
+
+    def _send_state(self, obs: CylinderObstacle) -> None:
+        req = SetEntityState.Request()
+        st = EntityState()
+        st.name = obs.name
+        st.pose.position.x = obs.x
+        st.pose.position.y = obs.y
+        st.pose.position.z = obs.height / 2.0
+        st.pose.orientation.w = 1.0
+        st.twist.linear.x = obs.vx
+        st.twist.linear.y = obs.vy
+        st.reference_frame = 'world'
+        req.state = st
+        self.set_state_cli.call_async(req)
 
     def cleanup(self) -> None:
         if not self._spawned_names:

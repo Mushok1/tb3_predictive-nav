@@ -32,6 +32,7 @@ def _setup(context, *args, **kwargs):
     max_speed = float(LaunchConfiguration('max_speed').perform(context))
     horizon_sec = float(LaunchConfiguration('horizon_sec').perform(context))
     params_file = LaunchConfiguration('params_file').perform(context)
+    pool_size = int(LaunchConfiguration('pool_size').perform(context))
     residual_mode = LaunchConfiguration('residual_mode').perform(context).strip().lower()
     residual_model = LaunchConfiguration('residual_model').perform(context)
 
@@ -75,7 +76,7 @@ def _setup(context, *args, **kwargs):
         ),
     ]
 
-    if num_obstacles > 0:
+    if num_obstacles > 0 or pool_size > 0:
         actions.append(
             TimerAction(
                 period=5.0,
@@ -93,6 +94,7 @@ def _setup(context, *args, **kwargs):
                             'min_speed': min_speed,
                             'max_speed': max_speed,
                             'include_fixed_boxes': include_fixed_boxes,
+                            'pool_size': pool_size,
                         }],
                     )
                 ],
@@ -168,6 +170,8 @@ def generate_launch_description():
         DeclareLaunchArgument('residual_mode', default_value='none',
                               description="residual RL layer: 'none' (not launched), 'off' "
                                           "(pass-through), 'train', or 'policy'"),
+        DeclareLaunchArgument('pool_size', default_value='0',
+                              description='RL training: cylinders spawned once, re-laid out via /sim_obstacles/randomize'),
         DeclareLaunchArgument('residual_model', default_value='',
                               description='Stable-Baselines3 .zip for residual_mode:=policy'),
         OpaqueFunction(function=_setup),
