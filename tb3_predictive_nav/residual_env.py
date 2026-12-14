@@ -32,6 +32,7 @@ from typing import Optional
 import gymnasium as gym
 import numpy as np
 import rclpy
+import rclpy.parameter
 from gymnasium import spaces
 from nav2_msgs.action import NavigateToPose
 from geometry_msgs.msg import PoseStamped
@@ -52,6 +53,8 @@ class _EnvNode(GoalEvaluator):
 
     def __init__(self, collision_dist: float):
         super().__init__(collision_dist=collision_dist, stop_on_collision=True)
+        # episode timing in *simulated* seconds (a dead Gazebo must not look like a timeout)
+        self.set_parameters([rclpy.parameter.Parameter('use_sim_time', rclpy.parameter.Parameter.Type.BOOL, True)])
         self.obs: Optional[np.ndarray] = None
         self.obs_count = 0
         self.create_subscription(Float32MultiArray, '/rl/obs', self._obs_cb, 10)
@@ -84,9 +87,12 @@ class ResidualNavEnv(gym.Env):
                  clear_c0: float = 0.25, w_act: float = 0.02, r_success: float = 10.0,
                  r_collision: float = 15.0, r_fail: float = 5.0):
         super().__init__()
-        if not rclpy.ok():
-            rclpy.init()
+        try:
+            rclpy.init()          # once per process; a relaunched sim reuses the context
+        except RuntimeError:
+            pass
         self.node = _EnvNode(collision_dist)
+        self.missed_obs = 0       # consecutive steps without a fresh /rl/obs
         self.rng = random.Random(seed)
         self.include_fixed_boxes = include_fixed_boxes
         self.pool_size = pool_size
@@ -132,7 +138,10 @@ class ResidualNavEnv(gym.Env):
         return self._call_empty(self.node.pause_cli)
 
     def unpause(self) -> bool:
-        return self._call_empty(self.node.unpause_cli)
+        if not self._call_empty(self.node.unpause_cli):
+            raise RuntimeError('unpause_physics failed (Gazebo gone?)')
+        self._wait_obs(timeout=3.0)  # raises if the sim does not resume
+        return True
 
     def _spin(self, sec: float) -> None:
         end = time.monotonic() + sec
@@ -175,6 +184,10 @@ class ResidualNavEnv(gym.Env):
         end = time.monotonic() + timeout
         while self.node.obs_count == n0 and time.monotonic() < end:
             rclpy.spin_once(self.node, timeout_sec=0.01)
+        self.missed_obs = 0 if self.node.obs_count != n0 else self.missed_obs + 1
+        if self.missed_obs >= 3:
+            # /rl/obs runs on sim time: no obs for ~6 s wall = Gazebo dead or frozen
+            raise RuntimeError('sim stalled: no /rl/obs for 3 consecutive steps')
         if self.node.obs is None:
             return np.zeros(OBS_DIM, dtype=np.float32)
         return np.clip(self.node.obs, -2.0, 2.0)

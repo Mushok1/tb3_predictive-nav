@@ -122,6 +122,7 @@ def main() -> None:
             super().__init__()
             self.n = 0
             self.recent = []
+            self.short = 0
 
         def _on_rollout_end(self) -> None:
             env_core.pause()
@@ -144,6 +145,9 @@ def main() -> None:
                     for k in ('success', 'collision', 'timeout', 'aborted'):
                         self.logger.record(f'rollout/{k}_rate_50',
                                            self.recent.count(k) / len(self.recent))
+                    self.short = self.short + 1 if ep.get('l', 0) < 40 and info['outcome'] == 'timeout' else 0
+                    if self.short >= 5:
+                        raise RuntimeError('5 consecutive degenerate (very short timeout) episodes')
                     print(f'[ep {self.n:4d}] t={self.num_timesteps:6d} {info["outcome"]:9s} '
                           f'succ50={self.recent.count("success") / len(self.recent):.2f} '
                           f'coll50={self.recent.count("collision") / len(self.recent):.2f}', flush=True)
@@ -152,6 +156,7 @@ def main() -> None:
                 self.model.save_replay_buffer(ckpt_dir / 'replay_buffer')
             return True
 
+    episode_logger = EpisodeLogger()  # one logger for the whole run (survives sim relaunches)
     sim_log = run_dir / 'sim.log'
     done_steps = 0
     model = None
@@ -190,7 +195,7 @@ def main() -> None:
             else:
                 model.set_env(ramp)
             remaining = args.steps - done_steps
-            model.learn(total_timesteps=remaining, callback=EpisodeLogger(),
+            model.learn(total_timesteps=remaining, callback=episode_logger,
                         reset_num_timesteps=False, tb_log_name='sac', progress_bar=False)
             done_steps = args.steps
         except KeyboardInterrupt:

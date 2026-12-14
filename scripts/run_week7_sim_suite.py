@@ -132,8 +132,28 @@ def terminate_group(proc: subprocess.Popen) -> None:
 
 
 def cleanup_stray_gazebo() -> None:
-    subprocess.run(['pkill', '-9', '-x', 'gzserver'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.run(['pkill', '-9', '-x', 'gzclient'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    """Kill stray Gazebo processes on THIS suite's Gazebo port only.
+
+    A blanket `pkill -9 gzserver` also killed other simulations on the machine (e.g. residual-RL
+    training, which runs on its own GAZEBO_MASTER_URI port)."""
+    my_uri = os.environ.get('GAZEBO_MASTER_URI', 'http://localhost:11345').rstrip('/')
+    for pid in os.listdir('/proc'):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f'/proc/{pid}/comm') as f:
+                if f.read().strip() not in ('gzserver', 'gzclient'):
+                    continue
+            with open(f'/proc/{pid}/environ', 'rb') as f:
+                env = dict(kv.split(b'=', 1) for kv in f.read().split(b'\0') if b'=' in kv)
+        except OSError:
+            continue
+        uri = env.get(b'GAZEBO_MASTER_URI', b'http://localhost:11345').decode().rstrip('/')
+        if uri == my_uri:
+            try:
+                os.kill(int(pid), signal.SIGKILL)
+            except OSError:
+                pass
     time.sleep(1.5)
 
 

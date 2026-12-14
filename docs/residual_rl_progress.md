@@ -52,6 +52,21 @@ Fix list before the next full run:
 4. Re-run a smoke test that goes through several learning phases (e.g. 6 000 steps) and do not
    run other Gazebo instances (`~/test3`) during training.
 
+## Status (later, 14 Dec 2026): root cause found and fixed
+- Root cause of the `sac_v1` failure: `run_week7_sim_suite.py` `cleanup_stray_gazebo()` ran
+  `pkill -9 -x gzserver`, killing EVERY Gazebo on the machine (the `~/test3` suite was running),
+  including the training sim, after 7 episodes. The env used wall time, so the dead sim looked
+  like 27-step "timeouts"; recovery then failed on a second `rclpy.init()`.
+- Fixes: env node on sim time; 3 missing /rl/obs in a row = dead sim -> raise; unpause must
+  resume the clock; ROS initialised once; watchdog for 5 degenerate episodes; one episode logger
+  across relaunches; suite cleanup only kills Gazebo on its own GAZEBO_MASTER_URI port.
+- Verified with a 6 000-step run + fault injection: suite cleanup no longer touches training;
+  killing the training Gazebo -> detected, checkpoint saved, sim relaunched, training continued.
+  20 episodes, 0 degenerate, 9.8-9.9 steps/s.
+- NOTE: the suite copies in `~/turtlebot3_ws` (main) and `~/test3` still have the old blanket
+  `pkill -9 gzserver`. Running them during training kills the training sim; the trainer now
+  recovers automatically, but avoid it or port this fix there.
+
 ## Next steps
 1. ~~Smoke test #3~~ done. (≈ 8 min) — check every episode runs at ~9 steps/s (no "few steps, long elapsed"):
    ```bash
