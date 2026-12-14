@@ -67,19 +67,34 @@ Fix list before the next full run:
   `pkill -9 gzserver`. Running them during training kills the training sim; the trainer now
   recovers automatically, but avoid it or port this fix there.
 
-## Status: training run `sac_v2` PAUSED at 14 142 / 100 000 steps (resumable)
-Saved: `results/rl/sac_v2/checkpoints/sac_14142.zip` + `replay_buffer.pkl` (local only, gitignored).
-Healthy run: 51 episodes, 0 degenerate, 0 relaunches, 9.9 steps/s.
-- Episodes 1-25 (residual still scaled down by the ramp): 92% success, 4% collision.
-- Episodes 26-51 (residual ramping to full strength, ~0.8 at 14k): 23% success, 38% collision.
-  Typical early RL dip; must recover. If it has not improved by ~40-50k steps: lower dv_max/dw_max
-  (e.g. 0.04 / 0.4), raise w_act, or lower target_entropy (less exploration), then retrain.
+## Status 15 Dec 2026: `sac_v2` stopped at 45 013 steps (did not recover) -> `sac_v3` running
+`sac_v2` (kept in `results/rl/sac_v2/`, do not use its model), success / collision per 25 episodes:
+
+| episodes | steps | action scale | success | collision | timeout |
+|---|---|---|---|---|---|
+| 1-25 | 0.3k-5.4k | 0.25-0.45 | 92% | 4% | 4% |
+| 26-50 | 5.5k-13.5k | 0.45-0.76 | 24% | 40% | 36% |
+| 51-75 | 14k-21k | 1.0 | 64% | 8% | 28% |
+| 76-100 | 22k-32k | 1.0 | 20% | 28% | 52% |
+| 101-142 | 32k-45k | 1.0 | 20-24% | ~50% | ~30% |
+
+Diagnosis: the policy learned to push speed (10 reward per metre of progress) while a collision cost
+only 15 (= 1.5 m of progress), so risky driving paid off. Changes for `sac_v3` (from scratch):
+- residual caps 0.06 / 0.6 -> **0.04 m/s / 0.4 rad/s** (`residual_policy.py` defaults; also used on
+  the real robot and in the suite)
+- reward: collision -15 -> **-50**, success +10 -> **+20**, proximity penalty 0.3 -> **1.0**
+  below **0.30 m** (was 0.25), action penalty 0.02 -> **0.1** (`residual_env.py` defaults)
+- SAC `target_entropy` -2 -> **-4** (less exploration)
+
+Decision rule for `sac_v3`: by 40k steps the success rate over the last 50 must be close to the
+baseline (~90%) with collisions <= ~10%; otherwise fall back to the conservative alternative
+(only allow the residual to *slow down / steer away*, i.e. dv <= 0) or drop residual RL.
 
 Resume (continues from the latest checkpoint + replay buffer; Ctrl+C saves again):
 ```bash
 source ~/turtlebot3_ws_test2/install/setup.bash && source /usr/share/gazebo/setup.sh
 cd ~/turtlebot3_ws_test2/src/tb3_predictive_nav
-python3 scripts/train_residual.py --steps 100000 --run sac_v2 --resume
+python3 scripts/train_residual.py --steps 100000 --run sac_v3 --resume
 ```
 Do not run the main / test3 benchmark suites at the same time (their cleanup kills all Gazebo).
 
@@ -97,7 +112,7 @@ Do not run the main / test3 benchmark suites at the same time (their cleanup kil
    ```
 3. Paired evaluation on 50 unseen episodes:
    ```bash
-   python3 scripts/eval_residual.py --model results/rl/sac_v1/final.zip --episodes 50
+   python3 scripts/eval_residual.py --model results/rl/sac_v3/final.zip --episodes 50
    ```
 4. Add controller `mppi_pred_rl` to `scripts/run_week7_sim_suite.py`
    (`week6_pred.launch.py residual_mode:=policy residual_model:=<final.zip>`) and run the

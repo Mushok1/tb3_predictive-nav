@@ -189,7 +189,7 @@ def main() -> None:
                             gamma=0.99, tau=0.005, learning_starts=1_000,
                             # real-time sim: act at 10 Hz during the episode, learn between
                             # episodes (robot stopped), one gradient step per collected step
-                            train_freq=(1, 'episode'), gradient_steps=-1, ent_coef='auto', target_entropy=-2.0,
+                            train_freq=(1, 'episode'), gradient_steps=-1, ent_coef='auto', target_entropy=-4.0,
                             policy_kwargs=dict(net_arch=[256, 256], log_std_init=-1.5),
                             tensorboard_log=str(run_dir / 'tb'))
             else:

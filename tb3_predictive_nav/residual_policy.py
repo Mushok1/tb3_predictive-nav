@@ -57,8 +57,8 @@ class ResidualPolicy(Node):
         p = self.declare_parameter
         self.mode = str(p('mode', 'off').value)
         self.model_path = str(p('model_path', '').value)
-        self.dv_max = float(p('dv_max', 0.06).value)
-        self.dw_max = float(p('dw_max', 0.6).value)
+        self.dv_max = float(p('dv_max', 0.04).value)
+        self.dw_max = float(p('dw_max', 0.4).value)
         # clip limits = MPPI limits (sim: 0.22 / -0.20 / 2.2; real: 0.18 / -0.16 / 1.6)
         self.v_max = float(p('max_vel_x', 0.22).value)
         self.v_min = float(p('min_vel_x', -0.20).value)

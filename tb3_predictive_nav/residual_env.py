@@ -83,9 +83,9 @@ class ResidualNavEnv(gym.Env):
     def __init__(self, seed: int = 0, include_fixed_boxes: bool = True, pool_size: int = 5,
                  min_obstacles: int = 1, speed_range=(0.05, 0.30), min_goal_dist: float = 1.6,
                  max_episode_sec: float = 60.0, collision_dist: float = 0.125,
-                 w_progress: float = 10.0, w_time: float = 0.01, w_clear: float = 0.3,
-                 clear_c0: float = 0.25, w_act: float = 0.02, r_success: float = 10.0,
-                 r_collision: float = 15.0, r_fail: float = 5.0):
+                 w_progress: float = 10.0, w_time: float = 0.01, w_clear: float = 1.0,
+                 clear_c0: float = 0.30, w_act: float = 0.1, r_success: float = 20.0,
+                 r_collision: float = 50.0, r_fail: float = 5.0):
         super().__init__()
         try:
             rclpy.init()          # once per process; a relaunched sim reuses the context
