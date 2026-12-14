@@ -24,7 +24,7 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 
 
 def quat_to_yaw(q) -> float:
@@ -198,7 +198,9 @@ class PredictiveSafetyFilterNode(Node):
         self._tracks: List[Dict] = []
         self._last_track_wall = 0.0
         self._scan_pts_odom = np.empty((0, 2), dtype=np.float64)
+        self._estop = False
 
+        self.create_subscription(Bool, '/estop', self._estop_cb, 10)
         self.create_subscription(Twist, '/cmd_vel_raw', self._cmd_cb, 10)
         self.create_subscription(Odometry, '/odom', self._odom_cb, 20)
         self.create_subscription(String, '/tracked_obstacles/json', self._track_cb, 10)
@@ -212,6 +214,16 @@ class PredictiveSafetyFilterNode(Node):
             f'v=[{self.v_min:.2f}, {self.v_max:.2f}] w=±{self.w_max:.1f} | '
             f'dyn_safe={self.dyn_safe_dist:.2f}m stat_safe={self.stat_safe_dist:.2f}m'
         )
+
+    def _estop_cb(self, msg: Bool) -> None:
+        was = self._estop
+        self._estop = bool(msg.data)
+        if self._estop:
+            self.cmd_pub.publish(Twist())
+            if not was:
+                self.get_logger().warn('E-STOP ENGAGED! Zeroing /cmd_vel.')
+        elif was:
+            self.get_logger().info('E-STOP released.')
 
     def _cmd_cb(self, msg: Twist) -> None:
         self._v_nav = float(msg.linear.x)
@@ -271,6 +283,9 @@ class PredictiveSafetyFilterNode(Node):
         return pts[keep]
 
     def _control_tick(self) -> None:
+        if self._estop:
+            self.cmd_pub.publish(Twist())
+            return
         now_w = time.monotonic()
         cmd_active = (now_w - self._last_cmd_wall) <= self.cmd_timeout
         if not cmd_active:

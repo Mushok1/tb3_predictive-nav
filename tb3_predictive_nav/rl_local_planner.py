@@ -31,7 +31,7 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 from tf2_ros import Buffer, TransformException, TransformListener
 
 OBS_DIM = 56
@@ -137,6 +137,7 @@ class RLLocalPlannerNode(Node):
         self._has_odom = False
         self._tracks: List[Dict] = []
         self._last_track_wall = 0.0
+        self._estop = False
 
         # Static map state
         self._map_occ: Optional[np.ndarray] = None
@@ -155,6 +156,7 @@ class RLLocalPlannerNode(Node):
             history=HistoryPolicy.KEEP_LAST,
             depth=1,
         )
+        self.create_subscription(Bool, '/estop', self._estop_cb, 10, callback_group=self.cb_group)
         self.create_subscription(OccupancyGrid, '/map', self._map_cb, map_qos, callback_group=self.cb_group)
         self.create_subscription(LaserScan, '/scan', self._scan_cb, qos_profile_sensor_data, callback_group=self.cb_group)
         self.create_subscription(Odometry, '/odom', self._odom_cb, 20, callback_group=self.cb_group)
@@ -196,6 +198,11 @@ class RLLocalPlannerNode(Node):
         )
         fut = self._self_client.send_goal_async(goal)
         fut.add_done_callback(lambda f: setattr(self, '_active_goal_handle', f.result()))
+
+    def _estop_cb(self, msg: Bool) -> None:
+        self._estop = bool(msg.data)
+        if self._estop:
+            self.cmd_pub.publish(Twist())
 
     def _map_cb(self, msg: OccupancyGrid) -> None:
         self._map_res = msg.info.resolution
@@ -406,6 +413,11 @@ class RLLocalPlannerNode(Node):
                     self.cmd_pub.publish(Twist())
                     goal_handle.canceled()
                     return NavigateToPose.Result()
+
+                if self._estop:
+                    self.cmd_pub.publish(Twist())
+                    time.sleep(0.05)
+                    continue
 
                 pose = self._get_map_pose()
                 if pose is None or not self._has_scan:
