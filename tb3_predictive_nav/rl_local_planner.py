@@ -23,7 +23,7 @@ import rclpy
 from geometry_msgs.msg import PoseStamped, Twist
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import OccupancyGrid, Odometry, Path
-from rclpy.action import ActionServer, CancelResponse, GoalResponse
+from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
@@ -172,10 +172,30 @@ class RLLocalPlannerNode(Node):
             cancel_callback=self._cancel_cb,
             callback_group=self.cb_group,
         )
+        # Also accept RViz "2D Goal Pose" topic (/goal_pose) and forward to our own NavigateToPose server
+        self._self_client = ActionClient(self, NavigateToPose, 'navigate_to_pose', callback_group=self.cb_group)
+        self._active_goal_handle = None
+        self.create_subscription(PoseStamped, '/goal_pose', self._rviz_goal_cb, 10, callback_group=self.cb_group)
 
         self.get_logger().info(
             f'RLLocalPlanner ready ({self.rate_hz:.0f} Hz) | policy={policy_path} | cmd_vel={cmd_topic}'
         )
+
+    def _rviz_goal_cb(self, msg: PoseStamped) -> None:
+        if self._active_goal_handle is not None:
+            try:
+                self._active_goal_handle.cancel_goal_async()
+            except Exception:
+                pass
+        if not self._self_client.wait_for_server(timeout_sec=1.0):
+            return
+        goal = NavigateToPose.Goal()
+        goal.pose = msg
+        self.get_logger().info(
+            f'RViz /goal_pose received: ({msg.pose.position.x:.2f}, {msg.pose.position.y:.2f})'
+        )
+        fut = self._self_client.send_goal_async(goal)
+        fut.add_done_callback(lambda f: setattr(self, '_active_goal_handle', f.result()))
 
     def _map_cb(self, msg: OccupancyGrid) -> None:
         self._map_res = msg.info.resolution
