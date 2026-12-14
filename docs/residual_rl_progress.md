@@ -33,6 +33,25 @@ Also ready (code only, waiting for a trained model):
 - `launch/real_predictive_nav.launch.py residual_mode:=policy residual_model:=<final.zip>`
   (real limits 0.18 / −0.16 / 1.6; default `none` = unchanged). Robot test only with the user present.
 
+## Status 14 Dec 2026: first full run (`sac_v1`) FAILED - fix before retraining
+Kept as `results/rl/sac_v1_failed/` (train.log, episodes.csv, sim.log) for debugging; do not use its model.
+- Healthy only for the first ~1 335 steps (7 episodes: 4 success, 2 collision, 1 timeout).
+- From episode 8 (step ~1 360, i.e. right after the FIRST learning phase = first Gazebo
+  pause/unpause) every episode was a "timeout" with only 27 steps -> obs / sim clock stalled.
+  Smoke tests passed this point, but this time another Gazebo (`~/test3`) ran concurrently.
+- Then rclpy `ActionClient` TypeError -> trainer's recovery relaunch failed in a loop with
+  `Context.init() must only be called once` (ResidualNavEnv calls rclpy.init() again), spawning
+  extra gzservers. All stopped and cleaned up.
+
+Fix list before the next full run:
+1. `residual_env.py`: init ROS once (guard / `rclpy.try_shutdown()` + re-init on relaunch);
+   recreate the node + action client cleanly after a relaunch.
+2. After `unpause()` verify the sim clock advances and /rl/obs flows (wait_until_ready-style check);
+   if not, raise so the trainer relaunches. Log pause/unpause failures.
+3. Trainer watchdog: if N consecutive episodes have < 50 steps, stop and relaunch the sim.
+4. Re-run a smoke test that goes through several learning phases (e.g. 6 000 steps) and do not
+   run other Gazebo instances (`~/test3`) during training.
+
 ## Next steps
 1. ~~Smoke test #3~~ done. (≈ 8 min) — check every episode runs at ~9 steps/s (no "few steps, long elapsed"):
    ```bash
