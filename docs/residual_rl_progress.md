@@ -67,6 +67,22 @@ Fix list before the next full run:
   `pkill -9 gzserver`. Running them during training kills the training sim; the trainer now
   recovers automatically, but avoid it or port this fix there.
 
+## Status: training run `sac_v2` PAUSED at 14 142 / 100 000 steps (resumable)
+Saved: `results/rl/sac_v2/checkpoints/sac_14142.zip` + `replay_buffer.pkl` (local only, gitignored).
+Healthy run: 51 episodes, 0 degenerate, 0 relaunches, 9.9 steps/s.
+- Episodes 1-25 (residual still scaled down by the ramp): 92% success, 4% collision.
+- Episodes 26-51 (residual ramping to full strength, ~0.8 at 14k): 23% success, 38% collision.
+  Typical early RL dip; must recover. If it has not improved by ~40-50k steps: lower dv_max/dw_max
+  (e.g. 0.04 / 0.4), raise w_act, or lower target_entropy (less exploration), then retrain.
+
+Resume (continues from the latest checkpoint + replay buffer; Ctrl+C saves again):
+```bash
+source ~/turtlebot3_ws_test2/install/setup.bash && source /usr/share/gazebo/setup.sh
+cd ~/turtlebot3_ws_test2/src/tb3_predictive_nav
+python3 scripts/train_residual.py --steps 100000 --run sac_v2 --resume
+```
+Do not run the main / test3 benchmark suites at the same time (their cleanup kills all Gazebo).
+
 ## Next steps
 1. ~~Smoke test #3~~ done. (≈ 8 min) — check every episode runs at ~9 steps/s (no "few steps, long elapsed"):
    ```bash
