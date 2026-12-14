@@ -97,6 +97,11 @@ install(PROGRAMS
   DESTINATION lib/${PROJECT_NAME}
   RENAME wait_for_robot
 )
+install(PROGRAMS
+  tb3_predictive_nav/residual_policy.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME residual_policy
+)
 
 # Launch, config, worlds, and maps
 install(DIRECTORY launch config worlds maps

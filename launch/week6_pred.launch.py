@@ -32,6 +32,8 @@ def _setup(context, *args, **kwargs):
     max_speed = float(LaunchConfiguration('max_speed').perform(context))
     horizon_sec = float(LaunchConfiguration('horizon_sec').perform(context))
     params_file = LaunchConfiguration('params_file').perform(context)
+    residual_mode = LaunchConfiguration('residual_mode').perform(context).strip().lower()
+    residual_model = LaunchConfiguration('residual_model').perform(context)
 
     if scenario == 'moving':
         world = os.path.join(pkg_self, 'worlds', 'arena_3x3_open.world')
@@ -128,8 +130,22 @@ def _setup(context, *args, **kwargs):
             name='predictive_safety_filter',
             output='screen',
             parameters=[{'use_sim_time': True}],
+            # with the residual RL layer the shield filters the corrected command instead
+            remappings=[] if residual_mode == 'none' else [('/cmd_vel_raw', '/cmd_vel_residual')],
         ),
     ]
+    if residual_mode != 'none':
+        perception_and_shield.append(Node(
+            package='tb3_predictive_nav',
+            executable='residual_policy',
+            name='residual_policy',
+            output='screen',
+            parameters=[{
+                'use_sim_time': True,
+                'mode': residual_mode,          # off | train | policy
+                'model_path': residual_model,
+            }],
+        ))
     actions.append(TimerAction(period=5.5, actions=perception_and_shield))
     return actions
 
@@ -149,5 +165,10 @@ def generate_launch_description():
         DeclareLaunchArgument('params_file', default_value=default_params),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('residual_mode', default_value='none',
+                              description="residual RL layer: 'none' (not launched), 'off' "
+                                          "(pass-through), 'train', or 'policy'"),
+        DeclareLaunchArgument('residual_model', default_value='',
+                              description='Stable-Baselines3 .zip for residual_mode:=policy'),
         OpaqueFunction(function=_setup),
     ])
