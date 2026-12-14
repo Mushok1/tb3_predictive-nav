@@ -165,6 +165,7 @@ class PredictiveSafetyFilterNode(Node):
         self.declare_parameter('cmd_timeout_sec', 0.45)
         self.declare_parameter('track_timeout_sec', 0.60)
         self.declare_parameter('min_track_hits', 2)
+        self.declare_parameter('min_moving_speed', 0.07)
         self.declare_parameter('scan_crop_range', 1.35)
         self.declare_parameter('rate_hz', 20.0)
 
@@ -180,6 +181,7 @@ class PredictiveSafetyFilterNode(Node):
         self.cmd_timeout = float(self.get_parameter('cmd_timeout_sec').value)
         self.track_timeout = float(self.get_parameter('track_timeout_sec').value)
         self.min_track_hits = int(self.get_parameter('min_track_hits').value)
+        self.min_moving_speed = float(self.get_parameter('min_moving_speed').value)
         self.scan_crop = float(self.get_parameter('scan_crop_range').value)
         rate_hz = float(self.get_parameter('rate_hz').value)
 
@@ -246,6 +248,7 @@ class PredictiveSafetyFilterNode(Node):
         self._tracks = [
             tr for tr in data.get('tracks', [])
             if int(tr.get('hits', 0)) >= self.min_track_hits
+            and math.hypot(float(tr.get('vx', 0.0)), float(tr.get('vy', 0.0))) >= self.min_moving_speed
         ]
         self._last_track_wall = time.monotonic()
 

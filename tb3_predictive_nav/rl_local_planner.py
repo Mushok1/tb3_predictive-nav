@@ -248,7 +248,8 @@ class RLLocalPlannerNode(Node):
         sectors = np.full(N_SECTORS, LIDAR_MAX, dtype=np.float32)
         if np.any(valid):
             rv = ranges[valid]
-            av = (angles[valid] + math.pi) % (2.0 * math.pi) - math.pi
+            av_raw = angles[valid]
+            av = (av_raw + math.pi) % (2.0 * math.pi) - math.pi
             bins = np.floor((av + math.pi) / (2.0 * math.pi) * N_SECTORS).astype(np.int32)
             bins = np.clip(bins, 0, N_SECTORS - 1)
             np.minimum.at(sectors, bins, rv)
@@ -256,7 +257,7 @@ class RLLocalPlannerNode(Node):
             near = rv <= 2.8
             if np.any(near):
                 r_n = rv[near]
-                a_n = angles[near]
+                a_n = av_raw[near]
                 xs_b = r_n * np.cos(a_n) - 0.032
                 ys_b = r_n * np.sin(a_n)
                 self._scan_xy_base = np.column_stack((xs_b, ys_b)).astype(np.float32)
@@ -280,7 +281,13 @@ class RLLocalPlannerNode(Node):
             data = json.loads(msg.data)
         except json.JSONDecodeError:
             return
-        self._tracks = [tr for tr in data.get('tracks', []) if int(tr.get('hits', 0)) >= 2]
+        # Only feed genuinely moving obstacles (>= 0.06 m/s) into dynamic slots;
+        # static walls/boxes are already handled by /scan and the live BFS grid.
+        self._tracks = [
+            tr for tr in data.get('tracks', [])
+            if int(tr.get('hits', 0)) >= 2
+            and math.hypot(float(tr.get('vx', 0.0)), float(tr.get('vy', 0.0))) >= 0.06
+        ]
         self._last_track_wall = time.monotonic()
 
     def _get_map_pose(self) -> Optional[Tuple[float, float, float]]:
