@@ -29,6 +29,7 @@ def _setup(context, *args, **kwargs):
     max_vel_x = float(LaunchConfiguration('max_vel_x').perform(context))
 
     rviz_config = os.path.join(pkg_self, 'config', 'tb3_predictive_nav.rviz')
+    slam_params = os.path.join(pkg_self, 'config', 'slam_fast_real.yaml')
     cmd_topic = '/cmd_vel_raw' if use_vo_shield else '/cmd_vel'
 
     nodes = [
@@ -36,7 +37,10 @@ def _setup(context, *args, **kwargs):
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_slam, 'launch', 'online_async_launch.py')
             ),
-            launch_arguments={'use_sim_time': use_sim_time_str}.items(),
+            launch_arguments={
+                'use_sim_time': use_sim_time_str,
+                'slam_params_file': slam_params,
+            }.items(),
         ),
         Node(
             package='rviz2',

@@ -130,6 +130,7 @@ class RLLocalPlannerNode(Node):
 
         # Sensor state
         self._scan_36 = np.full(N_SECTORS, LIDAR_MAX, dtype=np.float32)
+        self._scan_xy_base = np.empty((0, 2), dtype=np.float32)
         self._has_scan = False
         self._ox = 0.0
         self._oy = 0.0
@@ -251,6 +252,18 @@ class RLLocalPlannerNode(Node):
             bins = np.floor((av + math.pi) / (2.0 * math.pi) * N_SECTORS).astype(np.int32)
             bins = np.clip(bins, 0, N_SECTORS - 1)
             np.minimum.at(sectors, bins, rv)
+            # Store live LiDAR obstacle points in base_link frame (for instant box detouring!)
+            near = rv <= 2.8
+            if np.any(near):
+                r_n = rv[near]
+                a_n = angles[near]
+                xs_b = r_n * np.cos(a_n) - 0.032
+                ys_b = r_n * np.sin(a_n)
+                self._scan_xy_base = np.column_stack((xs_b, ys_b)).astype(np.float32)
+            else:
+                self._scan_xy_base = np.empty((0, 2), dtype=np.float32)
+        else:
+            self._scan_xy_base = np.empty((0, 2), dtype=np.float32)
         self._scan_36 = sectors
         self._has_scan = True
 
@@ -283,14 +296,37 @@ class RLLocalPlannerNode(Node):
             return None
 
     def _compute_distance_field(
-        self, gx: float, gy: float, rx: float, ry: float
+        self, gx: float, gy: float, rx: float, ry: float, ryaw: float = 0.0
     ) -> Optional[Tuple[np.ndarray, float, float, float, int, int, float, float]]:
         with self._map_lock:
             snap = self._map_snapshot
-        if snap is None:
-            return None
-        occ_base, ox, oy, res, h, w = snap
-        occ = occ_base.copy()
+        if snap is not None:
+            occ_base, ox, oy, res, h, w = snap
+            occ = occ_base.copy()
+        else:
+            # Even before the very first SLAM /map arrives, build a live 8x8 m local 5cm grid!
+            res = 0.05
+            w = h = 160
+            ox = rx - 0.5 * w * res
+            oy = ry - 0.5 * h * res
+            occ = np.zeros((h, w), dtype=bool)
+
+        # Burn live /scan points directly into local occ grid so unmapped/new boxes in front
+        # of the robot IMMEDIATELY get routed around (even before slam_toolbox updates /map!)
+        scan_pts = self._scan_xy_base
+        if scan_pts.shape[0] > 0:
+            c_y, s_y = math.cos(ryaw), math.sin(ryaw)
+            wx_s = rx + scan_pts[:, 0] * c_y - scan_pts[:, 1] * s_y
+            wy_s = ry + scan_pts[:, 0] * s_y + scan_pts[:, 1] * c_y
+            cols = np.floor((wx_s - ox) / res).astype(np.int32)
+            rows = np.floor((wy_s - oy) / res).astype(np.int32)
+            in_b = (cols >= 0) & (cols < w) & (rows >= 0) & (rows < h)
+            if np.any(in_b):
+                live_occ = np.zeros((h, w), dtype=bool)
+                live_occ[rows[in_b], cols[in_b]] = True
+                # Keep a 0.14 m robot-center clear disk so sensor noise never traps robot's own cell
+                inf_cells = max(1, int(math.ceil(self.map_inflate_m / max(res, 1e-3))))
+                occ |= dilate_binary_grid(live_occ, inf_cells)
 
         gc = int(np.clip(math.floor((gx - ox) / res), 0, w - 1))
         gr = int(np.clip(math.floor((gy - oy) / res), 0, h - 1))
@@ -544,11 +580,11 @@ class RLLocalPlannerNode(Node):
                     prog_xy = (rx, ry)
                     prog_wall = t0
 
-                # Replan geodesic distance field whenever live SLAM updates /map (max 1 Hz)
+                # Replan geodesic distance field every 0.5 s (fuses live /scan + SLAM /map!)
                 with self._map_lock:
                     cur_map_ver = self._map_version
-                if cur_map_ver != last_plan_map_ver and (t0 - last_plan_wall) >= 1.0:
-                    df_pack = self._compute_distance_field(gx, gy, rx, ry)
+                if df_pack is None or (t0 - last_plan_wall) >= 0.5 or cur_map_ver != last_plan_map_ver:
+                    df_pack = self._compute_distance_field(gx, gy, rx, ry, ryaw)
                     last_plan_map_ver = cur_map_ver
                     last_plan_wall = t0
 
@@ -571,18 +607,23 @@ class RLLocalPlannerNode(Node):
                     self.get_logger().warn(f'Goal #{my_seq}: stalled >3.5s, running 1.2s heading recovery & replan')
                     recover_until = t0 + 1.2
                     prog_wall = t0
-                    df_pack = self._compute_distance_field(gx, gy, rx, ry)
+                    df_pack = self._compute_distance_field(gx, gy, rx, ry, ryaw)
 
                 lang = wrap_angle(math.atan2(wy - ry, wx - rx) - ryaw)
                 gang = wrap_angle(math.atan2(eff_gy - ry, eff_gx - rx) - ryaw)
+                front_clr = self._min_front_scan()
 
                 if t0 < recover_until:
                     # Smoothly turn toward open lookahead direction (VO shield still guards walls!)
-                    v_cmd = 0.06 if (abs(lang) < 0.6 and self._min_front_scan() > 0.28) else 0.0
+                    v_cmd = 0.06 if (abs(lang) < 0.6 and front_clr > 0.28) else 0.0
                     w_cmd = float(np.clip(1.6 * lang, -self.w_max, self.w_max))
                     if abs(w_cmd) < 0.50:
                         w_cmd = math.copysign(0.55, lang if abs(lang) > 1e-3 else 1.0)
-                elif gdist <= 0.45 and self._min_front_scan() > max(0.24, gdist - 0.05):
+                elif abs(lang) > 0.80 and front_clr < 0.42:
+                    # Facing a close box/wall while geodesic detour points left/right -> pivot smoothly first!
+                    v_cmd = 0.0
+                    w_cmd = float(np.clip(1.6 * lang, -self.w_max, self.w_max))
+                elif gdist <= 0.45 and front_clr > max(0.24, gdist - 0.05):
                     # Crisp final-approach homing (prevents circling/stalling right outside goal_tol)
                     if abs(gang) > 0.65:
                         v_cmd = 0.0

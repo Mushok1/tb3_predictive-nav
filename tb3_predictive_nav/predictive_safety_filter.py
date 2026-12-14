@@ -119,8 +119,10 @@ def select_safe_velocity(
         dist_s = np.hypot(dx_s, dy_s)
         min_stat = np.min(dist_s, axis=(1, 2))
 
-    # 3. Pass through Nav2 command untouched whenever it is space-time safe
-    if min_dyn[0] >= dyn_safe_dist and min_stat[0] >= stat_safe_dist:
+    # 3. Pass through Nav2/RL command untouched whenever it is space-time safe,
+    #    OR for pure in-place rotation (v ~ 0) with no moving-obstacle threat (circular Burger
+    #    turning in place cannot move closer to a static wall/box — prevents corner deadlock!)
+    if min_dyn[0] >= dyn_safe_dist and (min_stat[0] >= stat_safe_dist or abs(v_nav) < 1e-3):
         return float(v_nav), float(w_nav), False
 
     # 4. Otherwise pick the closest safe candidate to (v_nav, w_nav)
