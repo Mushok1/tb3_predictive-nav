@@ -246,18 +246,39 @@ def train_ppo_finetune(
 
     actor_params = [p for n, p in model.named_parameters() if not n.startswith('critic')]
     critic_params = [p for n, p in model.named_parameters() if n.startswith('critic')]
-    actor_opt = torch.optim.Adam(actor_params, lr=2.5e-4, eps=1e-5)
-    critic_opt = torch.optim.Adam(critic_params, lr=7e-4, eps=1e-5)
+    actor_opt = torch.optim.Adam(actor_params, lr=1.5e-4, eps=1e-5)
+    critic_opt = torch.optim.Adam(critic_params, lr=5e-4, eps=1e-5)
+    actor_sched = torch.optim.lr_scheduler.CosineAnnealingLR(actor_opt, T_max=max(1, total_updates), eta_min=2e-5)
+    critic_sched = torch.optim.lr_scheduler.CosineAnnealingLR(critic_opt, T_max=max(1, total_updates), eta_min=1e-4)
 
-    env = DynamicTB3Env(dt=0.10, max_steps=450, domain_rand=True, seed=999)
+    env = DynamicTB3Env(dt=0.10, max_steps=450, domain_rand=True, seed=1999)
     # Focus PPO heavily on the hard dynamic & cluttered environments
     curr_probs = np.array([0.05, 0.10, 0.15, 0.30, 0.40], dtype=np.float64)
 
     obs = env.reset(str(env.rng.choice(SCENARIOS, p=curr_probs)))
     history = {'update': [], 'train_succ': [], 'train_coll': [], 'eval_succ': [], 'eval_coll': [], 'eval_s4_s5': []}
 
-    best_score = -1e9
+    # Anchor best_score to the starting checkpoint so resuming never regresses saved weights
+    model.eval()
+    init_ev = evaluate_policy(
+        lambda _e, o: model.actor_mean(torch.from_numpy(o).unsqueeze(0)).detach().squeeze(0).numpy(),
+        episodes_per_scenario=20,
+        base_seed=5000,
+    )
+    init_s4_s5 = 0.5 * (init_ev['S4_fixed_and_moving']['succ_pct'] + init_ev['S5_changing']['succ_pct'])
+    best_score = init_ev['OVERALL']['succ_pct'] - 1.5 * init_ev['OVERALL']['coll_pct'] + 0.35 * init_s4_s5
     best_state = copy.deepcopy(model.state_dict())
+    print(
+        f'  [Init] eval={init_ev["OVERALL"]["succ_pct"]:5.1f}%/{init_ev["OVERALL"]["coll_pct"]:4.1f}%c '
+        f'| S4+S5={init_s4_s5:5.1f}% | baseline score={best_score:.2f}',
+        flush=True,
+    )
+    history['update'].append(0)
+    history['train_succ'].append(init_ev['OVERALL']['succ_pct'])
+    history['train_coll'].append(init_ev['OVERALL']['coll_pct'])
+    history['eval_succ'].append(init_ev['OVERALL']['succ_pct'])
+    history['eval_coll'].append(init_ev['OVERALL']['coll_pct'])
+    history['eval_s4_s5'].append(init_s4_s5)
     t0 = time.time()
 
     for upd in range(1, total_updates + 1):
@@ -355,10 +376,12 @@ def train_ppo_finetune(
                     nn.utils.clip_grad_norm_(actor_params, 0.5)
                     actor_opt.step()
 
+        actor_sched.step()
+        critic_sched.step()
         tr_succ = 100.0 * ep_succ / max(ep_cnt, 1)
         tr_coll = 100.0 * ep_coll / max(ep_cnt, 1)
 
-        if upd % 10 == 0 or upd == total_updates or upd == critic_warmup_updates:
+        if upd % 5 == 0 or upd == total_updates:
             model.eval()
             ev = evaluate_policy(
                 lambda _e, o: model.actor_mean(torch.from_numpy(o).unsqueeze(0)).detach().squeeze(0).numpy(),
@@ -514,17 +537,23 @@ def main() -> None:
         model.export_numpy(str(model_dir / 'bc_policy.npz'))
         bc_ref = copy.deepcopy(model)
 
-    # Evaluate Expert & Starting Policy (BC+DAgger or resumed checkpoint)
+    # Evaluate Expert & Stage 1 BC+DAgger baseline (load saved bc_policy.pt when resuming!)
     exp_res = evaluate_policy(lambda e, _o: expert.act(e), episodes_per_scenario=args.eval_eps, base_seed=7000)
     print_eval_table(f'Space-Time VO Expert ({args.eval_eps}x5)', exp_res)
 
-    model.eval()
+    bc_eval_model = build_torch_actor_critic(OBS_DIM, ACT_DIM)
+    bc_ckpt = model_dir / 'bc_policy.pt'
+    if args.resume and bc_ckpt.exists():
+        bc_eval_model.load_state_dict(torch.load(bc_ckpt, map_location='cpu'))
+    else:
+        bc_eval_model.load_state_dict(model.state_dict())
+    bc_eval_model.eval()
     bc_res = evaluate_policy(
-        lambda _e, o: model.actor_mean(torch.from_numpy(o).unsqueeze(0)).detach().squeeze(0).numpy(),
+        lambda _e, o: bc_eval_model.actor_mean(torch.from_numpy(o).unsqueeze(0)).detach().squeeze(0).numpy(),
         episodes_per_scenario=args.eval_eps,
         base_seed=7000,
     )
-    print_eval_table(f'Stage 1 / Resume Checkpoint ({args.eval_eps}x5)', bc_res)
+    print_eval_table(f'Stage 1: BC + DAgger ({args.eval_eps}x5)', bc_res)
 
     # Stage 2: PPO Fine-Tuning
     ppo_hist = train_ppo_finetune(
@@ -532,6 +561,7 @@ def main() -> None:
         bc_ref,
         total_updates=args.ppo_updates,
         rollout_steps=args.rollout_steps,
+        critic_warmup_updates=2 if args.resume else 5,
         save_dir=model_dir,
     )
 
