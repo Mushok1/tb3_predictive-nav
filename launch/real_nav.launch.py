@@ -17,6 +17,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from tb3_predictive_nav.paths import pkg_src_dir
 from tb3_predictive_nav.slam_params import make_slam_params
 
 
@@ -87,7 +88,7 @@ def _setup(context, *args, **kwargs):
 def generate_launch_description():
     gate = Node(package='tb3_predictive_nav', executable='wait_for_robot',
                 name='wait_for_robot', output='screen')
-    default_map = os.path.expanduser('~/turtlebot3_ws/src/tb3_predictive_nav/maps/real_arena.yaml')
+    default_map = str(pkg_src_dir() / 'maps' / 'real_arena.yaml')
     return LaunchDescription([
         DeclareLaunchArgument('controller', default_value='mppi',
                               description="'dwb', 'dwb_slow' (0.15 m/s fallback), or 'mppi'"),

@@ -10,16 +10,17 @@ set -euo pipefail
 CTRL="${1:?Usage: $0 <mppi|mppi_pred|dwb> <fixed|moving|both> [num_runs=10] [goals_yaml]}"
 SCEN="${2:?Usage: $0 <mppi|mppi_pred|dwb> <fixed|moving|both> [num_runs=10] [goals_yaml]}"
 RUNS="${3:-10}"
-GOALS="${4:-$HOME/turtlebot3_ws/src/tb3_predictive_nav/config/week2_real_goals.yaml}"
+PKG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # this copy of tb3_predictive_nav
+GOALS="${4:-$PKG_DIR/config/week2_real_goals.yaml}"
 
-OUT_DIR="$HOME/turtlebot3_ws/src/tb3_predictive_nav/results/week7_real"
+OUT_DIR="$PKG_DIR/results/week7_real"
 mkdir -p "$OUT_DIR"
 OUT_CSV="$OUT_DIR/${CTRL}__${SCEN}.csv"
 
 if [ ! -f "$GOALS" ]; then
     echo "NOTE: $GOALS not found — falling back to config/week2_sim_goals.yaml."
     echo "Create config/week2_real_goals.yaml with safe real-arena (x, y) goals before real trials!"
-    GOALS="$HOME/turtlebot3_ws/src/tb3_predictive_nav/config/week2_sim_goals.yaml"
+    GOALS="$PKG_DIR/config/week2_sim_goals.yaml"
 fi
 
 echo "=== Real Robot Week 7 Logger ==="

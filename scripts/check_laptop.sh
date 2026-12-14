@@ -11,9 +11,10 @@ if [ -f /opt/ros/humble/setup.bash ]; then
     # shellcheck disable=SC1091
     source /opt/ros/humble/setup.bash
 fi
-if [ -f "$HOME/turtlebot3_ws/install/setup.bash" ]; then
+WS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"   # workspace of this copy
+if [ -f "$WS_DIR/install/setup.bash" ]; then
     # shellcheck disable=SC1091
-    source "$HOME/turtlebot3_ws/install/setup.bash"
+    source "$WS_DIR/install/setup.bash"
 fi
 
 echo "ROS_DISTRO:       ${ROS_DISTRO:-<UNSET>}"

@@ -15,13 +15,14 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
+from tb3_predictive_nav.paths import pkg_src_dir
 from tb3_predictive_nav.slam_params import make_slam_params
 
 
 def generate_launch_description():
     pkg_self = get_package_share_directory('tb3_predictive_nav')
     default_params = os.path.join(pkg_self, 'config', 'nav2_mppi_pred_real.yaml')
-    default_map = os.path.expanduser('~/turtlebot3_ws/src/tb3_predictive_nav/maps/real_arena.yaml')
+    default_map = str(pkg_src_dir() / 'maps' / 'real_arena.yaml')
 
     map_yaml = LaunchConfiguration('map')
     params_file = LaunchConfiguration('params_file')

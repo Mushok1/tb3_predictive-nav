@@ -25,6 +25,7 @@ from rclpy.node import Node
 from rclpy.time import Time
 from std_msgs.msg import String
 from tf2_ros import Buffer, TransformException, TransformListener
+from tb3_predictive_nav.paths import pkg_src_dir
 
 
 def quat_to_yaw(q) -> float:
@@ -183,7 +184,7 @@ def main(args=None) -> None:
         out_path = Path(parsed.out)
     else:
         ts = datetime.now().strftime('%Y%m%d_%H%M%S')
-        out_path = Path.home() / 'turtlebot3_ws' / 'src' / 'tb3_predictive_nav' / 'results' / f'tracker_vel_{ts}.csv'
+        out_path = pkg_src_dir() / 'results' / f'tracker_vel_{ts}.csv'
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open('w', newline='', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=list(samples[0].keys()))

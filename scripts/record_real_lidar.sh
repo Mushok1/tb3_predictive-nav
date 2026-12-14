@@ -5,7 +5,8 @@ set -euo pipefail
 
 TAG="${1:-moving_box}"
 TS="$(date +%Y%m%d_%H%M%S)"
-BAG_DIR="$HOME/turtlebot3_ws/src/tb3_predictive_nav/bags/${TAG}_${TS}"
+PKG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # this copy of tb3_predictive_nav
+BAG_DIR="$PKG_DIR/bags/${TAG}_${TS}"
 mkdir -p "$(dirname "$BAG_DIR")"
 
 echo "Recording /scan /odom /tf /tf_static /cmd_vel -> $BAG_DIR"

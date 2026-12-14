@@ -29,6 +29,7 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
+from tb3_predictive_nav.paths import pkg_src_dir
 
 
 STATUS_NAMES = {
@@ -317,7 +318,7 @@ def main(args=None) -> None:
         out_path = Path(parsed.out)
     else:
         ts = datetime.now().strftime('%Y%m%d_%H%M%S')
-        out_path = Path.home() / 'turtlebot3_ws' / 'src' / 'tb3_predictive_nav' / 'results' / f'eval_{ts}.csv'
+        out_path = pkg_src_dir() / 'results' / f'eval_{ts}.csv'
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     rclpy.init(args=ros_args)
