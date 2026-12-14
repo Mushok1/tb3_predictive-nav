@@ -227,13 +227,24 @@ class MovingObstaclesNode(Node):
                 lanes = list(PATROL_LANES_BOTH if self.include_fixed_boxes else PATROL_LANES_OPEN)
                 self.rng.shuffle(lanes)
             count = min(self.num_obstacles, len(lanes))
-            for i in range(count):
-                p0, p1 = lanes[i]
+            for p0, p1 in lanes:
+                if len(obstacles) >= count:
+                    break
+                i = len(obstacles)
                 speed = self.rng.uniform(self.min_speed, self.max_speed)
                 t = self.rng.uniform(0.25, 0.75)
                 direction = 1.0 if self.rng.random() < 0.5 else -1.0
-                x = p0[0] + t * (p1[0] - p0[0])
-                y = p0[1] + t * (p1[1] - p0[1])
+                # start point on the lane kept >= 0.70 m from the robot spawn (as in bounce mode),
+                # otherwise a trial could start in collision; re-draw t, skip the lane if impossible.
+                # (rng order unchanged when the first draw is clear -> benchmark layouts unchanged)
+                for _ in range(20):
+                    x = p0[0] + t * (p1[0] - p0[0])
+                    y = p0[1] + t * (p1[1] - p0[1])
+                    if math.hypot(x - self.robot_spawn[0], y - self.robot_spawn[1]) >= 0.70:
+                        break
+                    t = self.rng.uniform(0.25, 0.75)
+                else:
+                    continue
                 dx, dy = p1[0] - p0[0], p1[1] - p0[1]
                 length = max(math.hypot(dx, dy), 1e-6)
                 vx = direction * speed * (dx / length)
