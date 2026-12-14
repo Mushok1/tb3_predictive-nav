@@ -108,6 +108,7 @@ class RLLocalPlannerNode(Node):
         self.declare_parameter('xy_goal_tolerance', 0.18)
         self.declare_parameter('lookahead_m', 0.55)
         self.declare_parameter('map_inflate_m', 0.215)
+        self.declare_parameter('allow_unknown', True)
         self.declare_parameter('max_vel_x', 0.22)
         self.declare_parameter('min_vel_x', -0.20)
         self.declare_parameter('max_vel_theta', 2.2)
@@ -122,6 +123,7 @@ class RLLocalPlannerNode(Node):
         self.goal_tol = float(self.get_parameter('xy_goal_tolerance').value)
         self.lookahead_m = float(self.get_parameter('lookahead_m').value)
         self.map_inflate_m = float(self.get_parameter('map_inflate_m').value)
+        self.allow_unknown = bool(self.get_parameter('allow_unknown').value)
         self.v_max = float(self.get_parameter('max_vel_x').value)
         self.v_min = float(self.get_parameter('min_vel_x').value)
         self.w_max = float(self.get_parameter('max_vel_theta').value)
@@ -139,13 +141,14 @@ class RLLocalPlannerNode(Node):
         self._last_track_wall = 0.0
         self._estop = False
 
-        # Static map state
+        # Static/live-SLAM map state
         self._map_occ: Optional[np.ndarray] = None
         self._map_res = 0.05
         self._map_ox = 0.0
         self._map_oy = 0.0
         self._map_w = 0
         self._map_h = 0
+        self._map_version = 0
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -211,12 +214,15 @@ class RLLocalPlannerNode(Node):
         self._map_w = msg.info.width
         self._map_h = msg.info.height
         raw = np.array(msg.data, dtype=np.int16).reshape((self._map_h, self._map_w))
-        occ = (raw >= 50) | (raw < 0)
+        occ = (raw >= 50) if self.allow_unknown else ((raw >= 50) | (raw < 0))
         inflate_cells = max(1, int(math.ceil(self.map_inflate_m / max(self._map_res, 1e-3))))
         self._map_occ = dilate_binary_grid(occ, inflate_cells)
-        self.get_logger().info(
-            f'Loaded static /map ({self._map_w}x{self._map_h}, res={self._map_res:.3f}m, inflated {inflate_cells} cells)'
-        )
+        self._map_version += 1
+        if self._map_version == 1 or self._map_version % 20 == 0:
+            self.get_logger().info(
+                f'Map v{self._map_version} ({self._map_w}x{self._map_h}, res={self._map_res:.3f}m, '
+                f'allow_unknown={self.allow_unknown})'
+            )
 
     def _scan_cb(self, msg: LaserScan) -> None:
         ranges = np.asarray(msg.ranges, dtype=np.float32)
@@ -263,14 +269,30 @@ class RLLocalPlannerNode(Node):
                 return self._ox, self._oy, self._oyaw
             return None
 
-    def _compute_distance_field(self, gx: float, gy: float) -> Optional[np.ndarray]:
+    def _compute_distance_field(
+        self, gx: float, gy: float, rx: Optional[float] = None, ry: Optional[float] = None
+    ) -> Optional[np.ndarray]:
         if self._map_occ is None:
             return None
-        gc = int(np.clip(math.floor((gx - self._map_ox) / self._map_res), 0, self._map_w - 1))
-        gr = int(np.clip(math.floor((gy - self._map_oy) / self._map_res), 0, self._map_h - 1))
         occ = self._map_occ.copy()
+        h, w = occ.shape
+        gc = int(np.clip(math.floor((gx - self._map_ox) / self._map_res), 0, w - 1))
+        gr = int(np.clip(math.floor((gy - self._map_oy) / self._map_res), 0, h - 1))
         occ[gr, gc] = False
-        dist = np.full((self._map_h, self._map_w), np.inf, dtype=np.float32)
+
+        # Bound BFS to a local window around robot & goal so large live-SLAM maps stay <8 ms
+        pad = int(math.ceil(4.0 / max(self._map_res, 1e-3)))
+        if rx is not None and ry is not None:
+            rc = int(np.clip(math.floor((rx - self._map_ox) / self._map_res), 0, w - 1))
+            rr = int(np.clip(math.floor((ry - self._map_oy) / self._map_res), 0, h - 1))
+            r_min = max(0, min(gr, rr) - pad)
+            r_max = min(h, max(gr, rr) + pad + 1)
+            c_min = max(0, min(gc, rc) - pad)
+            c_max = min(w, max(gc, rc) + pad + 1)
+        else:
+            r_min, r_max, c_min, c_max = 0, h, 0, w
+
+        dist = np.full((h, w), np.inf, dtype=np.float32)
         dist[gr, gc] = 0.0
         q = deque([(gr, gc)])
         nbrs = [
@@ -283,7 +305,7 @@ class RLLocalPlannerNode(Node):
             d0 = dist[r, c]
             for dr, dc, cost in nbrs:
                 nr, nc = r + dr, c + dc
-                if 0 <= nr < self._map_h and 0 <= nc < self._map_w and not occ[nr, nc]:
+                if r_min <= nr < r_max and c_min <= nc < c_max and not occ[nr, nc]:
                     nd = d0 + cost
                     if nd + 1e-4 < dist[nr, nc]:
                         dist[nr, nc] = nd
@@ -402,7 +424,9 @@ class RLLocalPlannerNode(Node):
     def _execute_goal(self, goal_handle) -> NavigateToPose.Result:
         gx = float(goal_handle.request.pose.pose.position.x)
         gy = float(goal_handle.request.pose.pose.position.y)
-        dist_field = self._compute_distance_field(gx, gy)
+        dist_field = None
+        last_plan_map_ver = -1
+        last_plan_wall = 0.0
         dt = 1.0 / max(self.rate_hz, 1.0)
         tick = 0
 
@@ -430,6 +454,12 @@ class RLLocalPlannerNode(Node):
                     self.cmd_pub.publish(Twist())
                     goal_handle.succeed()
                     return NavigateToPose.Result()
+
+                # Dynamically replan geodesic field whenever live SLAM updates /map (max 1 Hz)
+                if self._map_version != last_plan_map_ver and (t0 - last_plan_wall) >= 1.0:
+                    dist_field = self._compute_distance_field(gx, gy, rx, ry)
+                    last_plan_map_ver = self._map_version
+                    last_plan_wall = t0
 
                 wx, wy, pts = self._trace_waypoint_and_path(dist_field, rx, ry, gx, gy)
                 if tick % 5 == 0:
