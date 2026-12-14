@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
 """ROS 2 Humble 10 Hz Learned RL Local Planner (pure NumPy inference from .npz weights).
 
-Implements the standard Nav2 `NavigateToPose` action server (works directly with `goal_evaluator`
-and RViz 2D Goal Pose) using ONLY real robot sensors:
-  - /scan                  -> 36 min-pooled 10-deg sectors in [-pi, pi)
-  - /map                   -> 5 cm geodesic distance field & lookahead waypoint
-  - /odom & TF(map->base)  -> robot velocity, map pose, body-frame goal/waypoint
-  - /tracked_obstacles/json -> top-3 nearest moving obstacle positions & velocities in body frame
-
-Publishes velocity commands to `/cmd_vel_raw` (when paired with Space-Time VO safety shield)
-or directly to `/cmd_vel` (pure end-to-end RL mode), plus `/plan` for RViz visualization.
+Implements the standard Nav2 `NavigateToPose` action server AND direct RViz `/goal_pose`
+subscription with strict single-goal preemption (no multi-goal fighting), atomic live-SLAM
+map snapshots, nearest-free goal snapping, close-range final homing, real-Burger stiction
+breakaway, stuck recovery, and latched `/estop` support.
 """
 
 from collections import deque
 import json
 import math
+import threading
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -105,13 +101,15 @@ class RLLocalPlannerNode(Node):
         self.declare_parameter('policy_path', '')
         self.declare_parameter('cmd_vel_topic', '/cmd_vel_raw')
         self.declare_parameter('rate_hz', 10.0)
-        self.declare_parameter('xy_goal_tolerance', 0.18)
+        self.declare_parameter('xy_goal_tolerance', 0.20)
         self.declare_parameter('lookahead_m', 0.55)
-        self.declare_parameter('map_inflate_m', 0.215)
+        self.declare_parameter('map_inflate_m', 0.20)
         self.declare_parameter('allow_unknown', True)
         self.declare_parameter('max_vel_x', 0.22)
         self.declare_parameter('min_vel_x', -0.20)
         self.declare_parameter('max_vel_theta', 2.2)
+        self.declare_parameter('min_drive_v', 0.05)
+        self.declare_parameter('min_drive_w', 0.28)
 
         policy_path = str(self.get_parameter('policy_path').value)
         if not policy_path:
@@ -127,6 +125,8 @@ class RLLocalPlannerNode(Node):
         self.v_max = float(self.get_parameter('max_vel_x').value)
         self.v_min = float(self.get_parameter('min_vel_x').value)
         self.w_max = float(self.get_parameter('max_vel_theta').value)
+        self.min_drive_v = float(self.get_parameter('min_drive_v').value)
+        self.min_drive_w = float(self.get_parameter('min_drive_w').value)
 
         # Sensor state
         self._scan_36 = np.full(N_SECTORS, LIDAR_MAX, dtype=np.float32)
@@ -141,14 +141,15 @@ class RLLocalPlannerNode(Node):
         self._last_track_wall = 0.0
         self._estop = False
 
-        # Static/live-SLAM map state
-        self._map_occ: Optional[np.ndarray] = None
-        self._map_res = 0.05
-        self._map_ox = 0.0
-        self._map_oy = 0.0
-        self._map_w = 0
-        self._map_h = 0
+        # Atomic live-SLAM map snapshot state
+        self._map_lock = threading.Lock()
+        self._map_snapshot: Optional[Tuple[np.ndarray, float, float, float, int, int]] = None
         self._map_version = 0
+
+        # Strict single-goal preemption lock + monotonic sequence ID
+        self._goal_lock = threading.Lock()
+        self._goal_seq = 0
+        self._active_goal_handle = None
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -177,19 +178,23 @@ class RLLocalPlannerNode(Node):
             cancel_callback=self._cancel_cb,
             callback_group=self.cb_group,
         )
-        # Also accept RViz "2D Goal Pose" topic (/goal_pose) and forward to our own NavigateToPose server
         self._self_client = ActionClient(self, NavigateToPose, 'navigate_to_pose', callback_group=self.cb_group)
-        self._active_goal_handle = None
         self.create_subscription(PoseStamped, '/goal_pose', self._rviz_goal_cb, 10, callback_group=self.cb_group)
 
         self.get_logger().info(
-            f'RLLocalPlanner ready ({self.rate_hz:.0f} Hz) | policy={policy_path} | cmd_vel={cmd_topic}'
+            f'RLLocalPlanner ready ({self.rate_hz:.0f} Hz) | policy={policy_path} | '
+            f'cmd_vel={cmd_topic} | allow_unknown={self.allow_unknown}'
         )
 
     def _rviz_goal_cb(self, msg: PoseStamped) -> None:
-        if self._active_goal_handle is not None:
+        # Immediately invalidate any running goal loop before sending the new goal!
+        with self._goal_lock:
+            self._goal_seq += 1
+            old_handle = self._active_goal_handle
+            self._active_goal_handle = None
+        if old_handle is not None:
             try:
-                self._active_goal_handle.cancel_goal_async()
+                old_handle.cancel_goal_async()
             except Exception:
                 pass
         if not self._self_client.wait_for_server(timeout_sec=1.0):
@@ -197,10 +202,18 @@ class RLLocalPlannerNode(Node):
         goal = NavigateToPose.Goal()
         goal.pose = msg
         self.get_logger().info(
-            f'RViz /goal_pose received: ({msg.pose.position.x:.2f}, {msg.pose.position.y:.2f})'
+            f'New RViz /goal_pose -> ({msg.pose.position.x:.2f}, {msg.pose.position.y:.2f}) [preempting old goal]'
         )
         fut = self._self_client.send_goal_async(goal)
-        fut.add_done_callback(lambda f: setattr(self, '_active_goal_handle', f.result()))
+        fut.add_done_callback(self._on_self_goal_sent)
+
+    def _on_self_goal_sent(self, fut) -> None:
+        try:
+            gh = fut.result()
+            with self._goal_lock:
+                self._active_goal_handle = gh
+        except Exception:
+            pass
 
     def _estop_cb(self, msg: Bool) -> None:
         self._estop = bool(msg.data)
@@ -208,21 +221,21 @@ class RLLocalPlannerNode(Node):
             self.cmd_pub.publish(Twist())
 
     def _map_cb(self, msg: OccupancyGrid) -> None:
-        self._map_res = msg.info.resolution
-        self._map_ox = msg.info.origin.position.x
-        self._map_oy = msg.info.origin.position.y
-        self._map_w = msg.info.width
-        self._map_h = msg.info.height
-        raw = np.array(msg.data, dtype=np.int16).reshape((self._map_h, self._map_w))
+        res = float(msg.info.resolution)
+        ox = float(msg.info.origin.position.x)
+        oy = float(msg.info.origin.position.y)
+        w = int(msg.info.width)
+        h = int(msg.info.height)
+        raw = np.array(msg.data, dtype=np.int16).reshape((h, w))
         occ = (raw >= 50) if self.allow_unknown else ((raw >= 50) | (raw < 0))
-        inflate_cells = max(1, int(math.ceil(self.map_inflate_m / max(self._map_res, 1e-3))))
-        self._map_occ = dilate_binary_grid(occ, inflate_cells)
-        self._map_version += 1
-        if self._map_version == 1 or self._map_version % 20 == 0:
-            self.get_logger().info(
-                f'Map v{self._map_version} ({self._map_w}x{self._map_h}, res={self._map_res:.3f}m, '
-                f'allow_unknown={self.allow_unknown})'
-            )
+        inflate_cells = max(1, int(math.ceil(self.map_inflate_m / max(res, 1e-3))))
+        inflated = dilate_binary_grid(occ, inflate_cells)
+        with self._map_lock:
+            self._map_snapshot = (inflated, ox, oy, res, h, w)
+            self._map_version += 1
+            ver = self._map_version
+        if ver == 1 or ver % 20 == 0:
+            self.get_logger().info(f'Map v{ver} ({w}x{h}, res={res:.3f}m, allow_unknown={self.allow_unknown})')
 
     def _scan_cb(self, msg: LaserScan) -> None:
         ranges = np.asarray(msg.ranges, dtype=np.float32)
@@ -270,35 +283,59 @@ class RLLocalPlannerNode(Node):
             return None
 
     def _compute_distance_field(
-        self, gx: float, gy: float, rx: Optional[float] = None, ry: Optional[float] = None
-    ) -> Optional[np.ndarray]:
-        if self._map_occ is None:
+        self, gx: float, gy: float, rx: float, ry: float
+    ) -> Optional[Tuple[np.ndarray, float, float, float, int, int, float, float]]:
+        with self._map_lock:
+            snap = self._map_snapshot
+        if snap is None:
             return None
-        occ = self._map_occ.copy()
-        h, w = occ.shape
-        gc = int(np.clip(math.floor((gx - self._map_ox) / self._map_res), 0, w - 1))
-        gr = int(np.clip(math.floor((gy - self._map_oy) / self._map_res), 0, h - 1))
-        occ[gr, gc] = False
+        occ_base, ox, oy, res, h, w = snap
+        occ = occ_base.copy()
 
-        # Bound BFS to a local window around robot & goal so large live-SLAM maps stay <8 ms
-        pad = int(math.ceil(4.0 / max(self._map_res, 1e-3)))
-        if rx is not None and ry is not None:
-            rc = int(np.clip(math.floor((rx - self._map_ox) / self._map_res), 0, w - 1))
-            rr = int(np.clip(math.floor((ry - self._map_oy) / self._map_res), 0, h - 1))
-            r_min = max(0, min(gr, rr) - pad)
-            r_max = min(h, max(gr, rr) + pad + 1)
-            c_min = max(0, min(gc, rc) - pad)
-            c_max = min(w, max(gc, rc) + pad + 1)
-        else:
-            r_min, r_max, c_min, c_max = 0, h, 0, w
+        gc = int(np.clip(math.floor((gx - ox) / res), 0, w - 1))
+        gr = int(np.clip(math.floor((gy - oy) / res), 0, h - 1))
+
+        # If goal was clicked inside an inflated wall/box cell, snap BFS seed to nearest free cell (<= 0.7 m)
+        eff_gx, eff_gy = gx, gy
+        if occ[gr, gc]:
+            max_rad = max(2, int(math.ceil(0.70 / max(res, 1e-3))))
+            found = False
+            best_d2 = 1e9
+            best_rc = (gr, gc)
+            for rad in range(1, max_rad + 1):
+                for dr in range(-rad, rad + 1):
+                    for dc in range(-rad, rad + 1):
+                        if max(abs(dr), abs(dc)) != rad:
+                            continue
+                        nr, nc = gr + dr, gc + dc
+                        if 0 <= nr < h and 0 <= nc < w and not occ[nr, nc]:
+                            d2 = dr * dr + dc * dc
+                            if d2 < best_d2:
+                                best_d2 = d2
+                                best_rc = (nr, nc)
+                                found = True
+                if found:
+                    break
+            gr, gc = best_rc
+            occ[gr, gc] = False
+            eff_gx = ox + (gc + 0.5) * res
+            eff_gy = oy + (gr + 0.5) * res
+
+        pad = int(math.ceil(4.5 / max(res, 1e-3)))
+        rc = int(np.clip(math.floor((rx - ox) / res), 0, w - 1))
+        rr = int(np.clip(math.floor((ry - oy) / res), 0, h - 1))
+        r_min = max(0, min(gr, rr) - pad)
+        r_max = min(h, max(gr, rr) + pad + 1)
+        c_min = max(0, min(gc, rc) - pad)
+        c_max = min(w, max(gc, rc) + pad + 1)
 
         dist = np.full((h, w), np.inf, dtype=np.float32)
         dist[gr, gc] = 0.0
         q = deque([(gr, gc)])
         nbrs = [
-            (-1, 0, self._map_res), (1, 0, self._map_res), (0, -1, self._map_res), (0, 1, self._map_res),
-            (-1, -1, self._map_res * 1.4142), (-1, 1, self._map_res * 1.4142),
-            (1, -1, self._map_res * 1.4142), (1, 1, self._map_res * 1.4142),
+            (-1, 0, res), (1, 0, res), (0, -1, res), (0, 1, res),
+            (-1, -1, res * 1.4142), (-1, 1, res * 1.4142),
+            (1, -1, res * 1.4142), (1, 1, res * 1.4142),
         ]
         while q:
             r, c = q.popleft()
@@ -310,33 +347,42 @@ class RLLocalPlannerNode(Node):
                     if nd + 1e-4 < dist[nr, nc]:
                         dist[nr, nc] = nd
                         q.append((nr, nc))
-        return dist
+        return (dist, ox, oy, res, h, w, eff_gx, eff_gy)
 
     def _trace_waypoint_and_path(
-        self, dist_field: Optional[np.ndarray], rx: float, ry: float, gx: float, gy: float
+        self,
+        df_pack: Optional[Tuple[np.ndarray, float, float, float, int, int, float, float]],
+        rx: float,
+        ry: float,
+        gx: float,
+        gy: float,
     ) -> Tuple[float, float, List[Tuple[float, float]]]:
-        if dist_field is None or math.hypot(gx - rx, gy - ry) <= self.lookahead_m:
+        if df_pack is None:
             return gx, gy, [(rx, ry), (gx, gy)]
 
-        c = int(np.clip(math.floor((rx - self._map_ox) / self._map_res), 0, self._map_w - 1))
-        r = int(np.clip(math.floor((ry - self._map_oy) / self._map_res), 0, self._map_h - 1))
+        dist_field, ox, oy, res, h, w, eff_gx, eff_gy = df_pack
+        if math.hypot(eff_gx - rx, eff_gy - ry) <= self.lookahead_m:
+            return eff_gx, eff_gy, [(rx, ry), (eff_gx, eff_gy)]
+
+        c = int(np.clip(math.floor((rx - ox) / res), 0, w - 1))
+        r = int(np.clip(math.floor((ry - oy) / res), 0, h - 1))
         if not np.isfinite(dist_field[r, c]):
             best_d = np.inf
             best_rc = (r, c)
-            for dr in range(-4, 5):
-                for dc in range(-4, 5):
+            for dr in range(-6, 7):
+                for dc in range(-6, 7):
                     nr, nc = r + dr, c + dc
-                    if 0 <= nr < self._map_h and 0 <= nc < self._map_w and dist_field[nr, nc] < best_d:
+                    if 0 <= nr < h and 0 <= nc < w and dist_field[nr, nc] < best_d:
                         best_d = dist_field[nr, nc]
                         best_rc = (nr, nc)
             r, c = best_rc
             if not np.isfinite(best_d):
-                return gx, gy, [(rx, ry), (gx, gy)]
+                return eff_gx, eff_gy, [(rx, ry), (eff_gx, eff_gy)]
 
-        look_steps = max(1, int(round(self.lookahead_m / self._map_res)))
-        pts = []
-        wx, wy = gx, gy
-        for step_i in range(1, 120):
+        look_steps = max(1, int(round(self.lookahead_m / res)))
+        pts = [(rx, ry)]
+        wx, wy = eff_gx, eff_gy
+        for step_i in range(1, 140):
             best_d = dist_field[r, c]
             best_rc = (r, c)
             for dr in (-1, 0, 1):
@@ -344,18 +390,18 @@ class RLLocalPlannerNode(Node):
                     if dr == 0 and dc == 0:
                         continue
                     nr, nc = r + dr, c + dc
-                    if 0 <= nr < self._map_h and 0 <= nc < self._map_w and dist_field[nr, nc] < best_d:
+                    if 0 <= nr < h and 0 <= nc < w and dist_field[nr, nc] < best_d:
                         best_d = dist_field[nr, nc]
                         best_rc = (nr, nc)
             if best_rc == (r, c):
                 break
             r, c = best_rc
-            px = self._map_ox + (c + 0.5) * self._map_res
-            py = self._map_oy + (r + 0.5) * self._map_res
+            px = ox + (c + 0.5) * res
+            py = oy + (r + 0.5) * res
             pts.append((px, py))
             if step_i == look_steps:
                 wx, wy = px, py
-        if len(pts) < look_steps and pts:
+        if len(pts) <= look_steps and len(pts) > 1:
             wx, wy = pts[-1]
         return wx, wy, pts
 
@@ -371,6 +417,18 @@ class RLLocalPlannerNode(Node):
             ps.pose.orientation.w = 1.0
             path.poses.append(ps)
         self.plan_pub.publish(path)
+
+    def _min_front_scan(self) -> float:
+        # Sectors 15..20 correspond to [-30 deg, +30 deg] directly ahead
+        return float(np.min(self._scan_36[15:21]))
+
+    def _has_close_moving_track(self, thresh_m: float = 0.55) -> bool:
+        if not self._has_odom or (time.monotonic() - self._last_track_wall) > 0.65:
+            return False
+        for tr in self._tracks:
+            if math.hypot(float(tr['x']) - self._ox, float(tr['y']) - self._oy) < thresh_m:
+                return True
+        return False
 
     def _build_obs(self, rx: float, ry: float, ryaw: float, wx: float, wy: float, gx: float, gy: float) -> np.ndarray:
         obs = np.zeros(OBS_DIM, dtype=np.float32)
@@ -391,7 +449,6 @@ class RLLocalPlannerNode(Node):
         obs[42] = float(np.clip(self._v / V_MAX, -1.0, 1.0))
         obs[43] = float(np.clip(self._w / W_MAX, -1.0, 1.0))
 
-        # Tracks are in odom frame -> transform to robot body frame using odom pose
         active_tracks = self._tracks if (time.monotonic() - self._last_track_wall) <= 0.65 else []
         if active_tracks and self._has_odom:
             co, so = math.cos(self._oyaw), math.sin(self._oyaw)
@@ -415,6 +472,16 @@ class RLLocalPlannerNode(Node):
                 obs[base + 3] = float(np.clip(bvy / 0.35, -1.0, 1.0))
         return obs
 
+    def _apply_motor_breakaway(self, v_cmd: float, w_cmd: float) -> Tuple[float, float]:
+        """Prevent real Burger wheel stiction when commanding small nonzero velocities."""
+        if 0.012 < abs(v_cmd) < self.min_drive_v:
+            v_cmd = math.copysign(self.min_drive_v, v_cmd)
+        if 0.08 < abs(w_cmd) < self.min_drive_w:
+            w_cmd = math.copysign(self.min_drive_w, w_cmd)
+        v_cmd = float(np.clip(v_cmd, self.v_min, self.v_max))
+        w_cmd = float(np.clip(w_cmd, -self.w_max, self.w_max))
+        return v_cmd, w_cmd
+
     def _goal_cb(self, _goal_request) -> GoalResponse:
         return GoalResponse.ACCEPT
 
@@ -422,17 +489,37 @@ class RLLocalPlannerNode(Node):
         return CancelResponse.ACCEPT
 
     def _execute_goal(self, goal_handle) -> NavigateToPose.Result:
+        # Claim strict exclusive ownership of control loop via monotonic sequence counter
+        with self._goal_lock:
+            self._goal_seq += 1
+            my_seq = self._goal_seq
+
         gx = float(goal_handle.request.pose.pose.position.x)
         gy = float(goal_handle.request.pose.pose.position.y)
-        dist_field = None
+        self.get_logger().info(f'Goal #{my_seq} started -> ({gx:.2f}, {gy:.2f})')
+
+        df_pack = None
         last_plan_map_ver = -1
         last_plan_wall = 0.0
         dt = 1.0 / max(self.rate_hz, 1.0)
         tick = 0
 
+        # Stuck detector state
+        prog_xy: Optional[Tuple[float, float]] = None
+        prog_wall = time.monotonic()
+        recover_until = 0.0
+        preempted = False
+
         try:
             while rclpy.ok():
                 t0 = time.monotonic()
+
+                # Strict single-goal preemption: exit immediately without touching /cmd_vel!
+                if my_seq != self._goal_seq:
+                    preempted = True
+                    goal_handle.abort()
+                    return NavigateToPose.Result()
+
                 if goal_handle.is_cancel_requested:
                     self.cmd_pub.publish(Twist())
                     goal_handle.canceled()
@@ -440,6 +527,7 @@ class RLLocalPlannerNode(Node):
 
                 if self._estop:
                     self.cmd_pub.publish(Twist())
+                    prog_wall = t0  # do not count E-Stop pause as stuck
                     time.sleep(0.05)
                     continue
 
@@ -449,29 +537,75 @@ class RLLocalPlannerNode(Node):
                     continue
 
                 rx, ry, ryaw = pose
-                gdist = math.hypot(gx - rx, gy - ry)
-                if gdist <= self.goal_tol:
+                if prog_xy is None:
+                    prog_xy = (rx, ry)
+                    prog_wall = t0
+                elif math.hypot(rx - prog_xy[0], ry - prog_xy[1]) >= 0.07:
+                    prog_xy = (rx, ry)
+                    prog_wall = t0
+
+                # Replan geodesic distance field whenever live SLAM updates /map (max 1 Hz)
+                with self._map_lock:
+                    cur_map_ver = self._map_version
+                if cur_map_ver != last_plan_map_ver and (t0 - last_plan_wall) >= 1.0:
+                    df_pack = self._compute_distance_field(gx, gy, rx, ry)
+                    last_plan_map_ver = cur_map_ver
+                    last_plan_wall = t0
+
+                eff_gx, eff_gy = (df_pack[6], df_pack[7]) if df_pack is not None else (gx, gy)
+                gdist = math.hypot(eff_gx - rx, eff_gy - ry)
+                if gdist <= self.goal_tol or math.hypot(gx - rx, gy - ry) <= self.goal_tol:
                     self.cmd_pub.publish(Twist())
+                    self._publish_plan([])
+                    self.get_logger().info(f'Goal #{my_seq} REACHED!')
                     goal_handle.succeed()
                     return NavigateToPose.Result()
 
-                # Dynamically replan geodesic field whenever live SLAM updates /map (max 1 Hz)
-                if self._map_version != last_plan_map_ver and (t0 - last_plan_wall) >= 1.0:
-                    dist_field = self._compute_distance_field(gx, gy, rx, ry)
-                    last_plan_map_ver = self._map_version
-                    last_plan_wall = t0
-
-                wx, wy, pts = self._trace_waypoint_and_path(dist_field, rx, ry, gx, gy)
+                wx, wy, pts = self._trace_waypoint_and_path(df_pack, rx, ry, gx, gy)
                 if tick % 5 == 0:
                     self._publish_plan(pts)
                 tick += 1
 
-                obs = self._build_obs(rx, ry, ryaw, wx, wy, gx, gy)
-                act = self.policy.act(obs)
-                a_v = float(np.clip(act[0], -1.0, 1.0))
-                a_w = float(np.clip(act[1], -1.0, 1.0))
-                v_cmd = a_v * self.v_max if a_v >= 0.0 else a_v * abs(self.v_min)
-                w_cmd = a_w * self.w_max
+                # Trigger brief stuck recovery if stalled > 3.5 s with no close moving obstacle
+                if t0 > recover_until and (t0 - prog_wall) > 3.5 and not self._has_close_moving_track(0.55):
+                    self.get_logger().warn(f'Goal #{my_seq}: stalled >3.5s, running 1.2s heading recovery & replan')
+                    recover_until = t0 + 1.2
+                    prog_wall = t0
+                    df_pack = self._compute_distance_field(gx, gy, rx, ry)
+
+                lang = wrap_angle(math.atan2(wy - ry, wx - rx) - ryaw)
+                gang = wrap_angle(math.atan2(eff_gy - ry, eff_gx - rx) - ryaw)
+
+                if t0 < recover_until:
+                    # Smoothly turn toward open lookahead direction (VO shield still guards walls!)
+                    v_cmd = 0.06 if (abs(lang) < 0.6 and self._min_front_scan() > 0.28) else 0.0
+                    w_cmd = float(np.clip(1.6 * lang, -self.w_max, self.w_max))
+                    if abs(w_cmd) < 0.50:
+                        w_cmd = math.copysign(0.55, lang if abs(lang) > 1e-3 else 1.0)
+                elif gdist <= 0.45 and self._min_front_scan() > max(0.24, gdist - 0.05):
+                    # Crisp final-approach homing (prevents circling/stalling right outside goal_tol)
+                    if abs(gang) > 0.65:
+                        v_cmd = 0.0
+                        w_cmd = float(np.clip(1.8 * gang, -self.w_max, self.w_max))
+                    else:
+                        v_cmd = float(np.clip(0.28 * gdist * math.cos(gang), self.min_drive_v, self.v_max))
+                        w_cmd = float(np.clip(1.8 * gang, -self.w_max, self.w_max))
+                else:
+                    # Trained Option 4 PPO neural policy
+                    obs = self._build_obs(rx, ry, ryaw, wx, wy, eff_gx, eff_gy)
+                    act = self.policy.act(obs)
+                    a_v = float(np.clip(act[0], -1.0, 1.0))
+                    a_w = float(np.clip(act[1], -1.0, 1.0))
+                    v_cmd = a_v * self.v_max if a_v >= 0.0 else a_v * abs(self.v_min)
+                    w_cmd = a_w * self.w_max
+
+                v_cmd, w_cmd = self._apply_motor_breakaway(v_cmd, w_cmd)
+
+                # Re-check preemption right before publishing so old thread never writes stale cmd
+                if my_seq != self._goal_seq:
+                    preempted = True
+                    goal_handle.abort()
+                    return NavigateToPose.Result()
 
                 tw = Twist()
                 tw.linear.x = float(v_cmd)
@@ -482,7 +616,8 @@ class RLLocalPlannerNode(Node):
                 if sleep_t > 0.0:
                     time.sleep(sleep_t)
         finally:
-            self.cmd_pub.publish(Twist())
+            if not preempted:
+                self.cmd_pub.publish(Twist())
 
         goal_handle.abort()
         return NavigateToPose.Result()

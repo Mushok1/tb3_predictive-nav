@@ -100,9 +100,9 @@ def _setup(context, *args, **kwargs):
                     'max_vel_x': max_vel_x,
                     'min_vel_x': -0.14,
                     'max_vel_theta': 1.5,
-                    'dyn_safe_dist': 0.26,
-                    'stat_safe_dist': 0.19,
-                    'stat_hard_dist': 0.16,
+                    'dyn_safe_dist': 0.25,
+                    'stat_safe_dist': 0.175,
+                    'stat_hard_dist': 0.15,
                 }],
             )
         )
