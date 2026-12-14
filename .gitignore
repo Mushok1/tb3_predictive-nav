@@ -21,6 +21,7 @@ rl_nav/demos/
 *.avi
 bags/
 results/week7_sim/logs/
+results/gazebo_rl/*_sim.log
 
 # OS / editors
 .DS_Store
