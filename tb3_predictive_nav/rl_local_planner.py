@@ -609,27 +609,36 @@ class RLLocalPlannerNode(Node):
                     self._publish_plan(pts)
                 tick += 1
 
-                # Trigger brief stuck recovery if stalled > 3.5 s with no close moving obstacle
-                if t0 > recover_until and (t0 - prog_wall) > 3.5 and not self._has_close_moving_track(0.55):
-                    self.get_logger().warn(f'Goal #{my_seq}: stalled >3.5s, running 1.2s heading recovery & replan')
-                    recover_until = t0 + 1.2
+                # Trigger 4 s geodesic detour bypass if stalled > 2.5 s with no close moving obstacle
+                # (deterministically drives around unmapped boxes along the curved /plan!)
+                if t0 > recover_until and (t0 - prog_wall) > 2.5 and not self._has_close_moving_track(0.55):
+                    self.get_logger().warn(f'Goal #{my_seq}: stalled >2.5s, engaging 4.0s geodesic box-bypass')
+                    recover_until = t0 + 4.0
                     prog_wall = t0
                     df_pack = self._compute_distance_field(gx, gy, rx, ry, ryaw)
 
                 lang = wrap_angle(math.atan2(wy - ry, wx - rx) - ryaw)
                 gang = wrap_angle(math.atan2(eff_gy - ry, eff_gx - rx) - ryaw)
                 front_clr = self._min_front_scan()
+                rear_clr = float(np.min(np.concatenate((self._scan_36[0:3], self._scan_36[33:36]))))
 
                 if t0 < recover_until:
-                    # Smoothly turn toward open lookahead direction (VO shield still guards walls!)
-                    v_cmd = 0.06 if (abs(lang) < 0.6 and front_clr > 0.28) else 0.0
-                    w_cmd = float(np.clip(1.6 * lang, -self.w_max, self.w_max))
-                    if abs(w_cmd) < 0.50:
-                        w_cmd = math.copysign(0.55, lang if abs(lang) > 1e-3 else 1.0)
-                elif abs(lang) > 0.80 and front_clr < 0.42:
-                    # Facing a close box/wall while geodesic detour points left/right -> pivot smoothly first!
+                    # Deterministic geodesic pure-pursuit bypass around the box along /plan
+                    if front_clr < 0.21 and rear_clr > 0.28 and abs(lang) < 0.8:
+                        v_cmd = -0.07
+                        w_cmd = float(np.clip(1.2 * lang, -self.w_max, self.w_max))
+                    elif abs(lang) > 0.65:
+                        v_cmd = 0.0
+                        w_cmd = float(np.clip(1.7 * lang, -self.w_max, self.w_max))
+                    else:
+                        v_cmd = float(np.clip(0.14 * math.cos(lang), self.min_drive_v, self.v_max))
+                        w_cmd = float(np.clip(1.8 * lang, -self.w_max, self.w_max))
+                    mode_tag = 'BYPASS'
+                elif abs(lang) > 0.80 and front_clr < 0.40:
+                    # Facing a close box/wall while geodesic detour points left/right -> pivot cleanly first!
                     v_cmd = 0.0
                     w_cmd = float(np.clip(1.6 * lang, -self.w_max, self.w_max))
+                    mode_tag = 'PIVOT'
                 elif gdist <= 0.45 and front_clr > max(0.24, gdist - 0.05):
                     # Crisp final-approach homing (prevents circling/stalling right outside goal_tol)
                     if abs(gang) > 0.65:
@@ -638,16 +647,26 @@ class RLLocalPlannerNode(Node):
                     else:
                         v_cmd = float(np.clip(0.28 * gdist * math.cos(gang), self.min_drive_v, self.v_max))
                         w_cmd = float(np.clip(1.8 * gang, -self.w_max, self.w_max))
+                    mode_tag = 'HOME'
                 else:
-                    # Trained Option 4 PPO neural policy
-                    obs = self._build_obs(rx, ry, ryaw, wx, wy, eff_gx, eff_gy)
+                    # When /plan detours around a box (|lang - gang| > 0.35), align PPO's goal vector
+                    # with the detour waypoint so PPO steers around the box instead of pulling into its face!
+                    detour_ang = abs(wrap_angle(lang - gang))
+                    ppo_gx, ppo_gy = (wx, wy) if detour_ang > 0.35 else (eff_gx, eff_gy)
+                    obs = self._build_obs(rx, ry, ryaw, wx, wy, ppo_gx, ppo_gy)
                     act = self.policy.act(obs)
                     a_v = float(np.clip(act[0], -1.0, 1.0))
                     a_w = float(np.clip(act[1], -1.0, 1.0))
                     v_cmd = a_v * self.v_max if a_v >= 0.0 else a_v * abs(self.v_min)
                     w_cmd = a_w * self.w_max
+                    mode_tag = 'PPO'
 
                 v_cmd, w_cmd = self._apply_motor_breakaway(v_cmd, w_cmd)
+                if tick % 20 == 1:
+                    self.get_logger().info(
+                        f'[{mode_tag}] gdist={gdist:.2f}m front={front_clr:.2f}m '
+                        f'lang={math.degrees(lang):+.0f}deg cmd=({v_cmd:+.2f},{w_cmd:+.2f})'
+                    )
 
                 # Re-check preemption right before publishing so old thread never writes stale cmd
                 if my_seq != self._goal_seq:

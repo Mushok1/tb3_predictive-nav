@@ -28,7 +28,7 @@ def _setup(context, *args, **kwargs):
     rviz = LaunchConfiguration('rviz').perform(context)
     max_vel_x = float(LaunchConfiguration('max_vel_x').perform(context))
 
-    rviz_config = os.path.join(pkg_self, 'config', 'tb3_predictive_nav.rviz')
+    rviz_config = os.path.join(pkg_self, 'config', 'tb3_test3_rl.rviz')
     slam_params = os.path.join(pkg_self, 'config', 'slam_fast_real.yaml')
     cmd_topic = '/cmd_vel_raw' if use_vo_shield else '/cmd_vel'
 
@@ -105,8 +105,8 @@ def _setup(context, *args, **kwargs):
                     'min_vel_x': -0.14,
                     'max_vel_theta': 1.5,
                     'dyn_safe_dist': 0.25,
-                    'stat_safe_dist': 0.175,
-                    'stat_hard_dist': 0.15,
+                    'stat_safe_dist': 0.16,
+                    'stat_hard_dist': 0.14,
                 }],
             )
         )
