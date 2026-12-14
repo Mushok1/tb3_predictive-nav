@@ -1,0 +1,451 @@
+#!/usr/bin/env python3
+"""ROS 2 Humble 10 Hz Learned RL Local Planner (pure NumPy inference from .npz weights).
+
+Implements the standard Nav2 `NavigateToPose` action server (works directly with `goal_evaluator`
+and RViz 2D Goal Pose) using ONLY real robot sensors:
+  - /scan                  -> 36 min-pooled 10-deg sectors in [-pi, pi)
+  - /map                   -> 5 cm geodesic distance field & lookahead waypoint
+  - /odom & TF(map->base)  -> robot velocity, map pose, body-frame goal/waypoint
+  - /tracked_obstacles/json -> top-3 nearest moving obstacle positions & velocities in body frame
+
+Publishes velocity commands to `/cmd_vel_raw` (when paired with Space-Time VO safety shield)
+or directly to `/cmd_vel` (pure end-to-end RL mode), plus `/plan` for RViz visualization.
+"""
+
+from collections import deque
+import json
+import math
+import time
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import PoseStamped, Twist
+from nav2_msgs.action import NavigateToPose
+from nav_msgs.msg import OccupancyGrid, Odometry, Path
+from rclpy.action import ActionServer, CancelResponse, GoalResponse
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.duration import Duration
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+from rclpy.time import Time
+from sensor_msgs.msg import LaserScan
+from std_msgs.msg import String
+from tf2_ros import Buffer, TransformException, TransformListener
+
+OBS_DIM = 56
+N_SECTORS = 36
+LIDAR_MIN = 0.12
+LIDAR_MAX = 3.50
+V_MAX = 0.22
+V_MIN = -0.20
+W_MAX = 2.2
+TOP_K_TRACKS = 3
+
+
+def wrap_angle(a: float) -> float:
+    return (a + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def quat_to_yaw(q) -> float:
+    return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+
+
+def _silu(x: np.ndarray) -> np.ndarray:
+    return x / (1.0 + np.exp(-np.clip(x, -30.0, 30.0)))
+
+
+def _layernorm(x: np.ndarray, w: np.ndarray, b: np.ndarray, eps: float = 1e-5) -> np.ndarray:
+    mean = np.mean(x, axis=-1, keepdims=True)
+    var = np.var(x, axis=-1, keepdims=True)
+    return ((x - mean) / np.sqrt(var + eps)) * w + b
+
+
+class NumpyPolicy:
+    def __init__(self, npz_path: str) -> None:
+        d = np.load(npz_path)
+        self.w0, self.b0 = d['w0'].astype(np.float32), d['b0'].astype(np.float32)
+        self.ln0_w, self.ln0_b = d['ln0_w'].astype(np.float32), d['ln0_b'].astype(np.float32)
+        self.w1, self.b1 = d['w1'].astype(np.float32), d['b1'].astype(np.float32)
+        self.ln1_w, self.ln1_b = d['ln1_w'].astype(np.float32), d['ln1_b'].astype(np.float32)
+        self.w2, self.b2 = d['w2'].astype(np.float32), d['b2'].astype(np.float32)
+        self.w_out, self.b_out = d['w_out'].astype(np.float32), d['b_out'].astype(np.float32)
+
+    def act(self, obs: np.ndarray) -> np.ndarray:
+        x = obs.astype(np.float32)
+        x = _silu(_layernorm(x @ self.w0.T + self.b0, self.ln0_w, self.ln0_b))
+        x = _silu(_layernorm(x @ self.w1.T + self.b1, self.ln1_w, self.ln1_b))
+        x = _silu(x @ self.w2.T + self.b2)
+        return np.tanh(x @ self.w_out.T + self.b_out)
+
+
+def dilate_binary_grid(occ: np.ndarray, cells: int) -> np.ndarray:
+    if cells <= 0:
+        return occ.copy()
+    h, w = occ.shape
+    out = occ.copy()
+    for dy in range(-cells, cells + 1):
+        for dx in range(-cells, cells + 1):
+            if dx * dx + dy * dy > cells * cells:
+                continue
+            y0_s = max(0, -dy)
+            y1_s = min(h, h - dy)
+            x0_s = max(0, -dx)
+            x1_s = min(w, w - dx)
+            out[y0_s + dy:y1_s + dy, x0_s + dx:x1_s + dx] |= occ[y0_s:y1_s, x0_s:x1_s]
+    return out
+
+
+class RLLocalPlannerNode(Node):
+    def __init__(self) -> None:
+        super().__init__('rl_local_planner')
+        self.cb_group = ReentrantCallbackGroup()
+
+        self.declare_parameter('policy_path', '')
+        self.declare_parameter('cmd_vel_topic', '/cmd_vel_raw')
+        self.declare_parameter('rate_hz', 10.0)
+        self.declare_parameter('xy_goal_tolerance', 0.18)
+        self.declare_parameter('lookahead_m', 0.55)
+        self.declare_parameter('map_inflate_m', 0.215)
+        self.declare_parameter('max_vel_x', 0.22)
+        self.declare_parameter('min_vel_x', -0.20)
+        self.declare_parameter('max_vel_theta', 2.2)
+
+        policy_path = str(self.get_parameter('policy_path').value)
+        if not policy_path:
+            raise RuntimeError('rl_local_planner requires non-empty policy_path (.npz)')
+        self.policy = NumpyPolicy(policy_path)
+
+        cmd_topic = str(self.get_parameter('cmd_vel_topic').value)
+        self.rate_hz = float(self.get_parameter('rate_hz').value)
+        self.goal_tol = float(self.get_parameter('xy_goal_tolerance').value)
+        self.lookahead_m = float(self.get_parameter('lookahead_m').value)
+        self.map_inflate_m = float(self.get_parameter('map_inflate_m').value)
+        self.v_max = float(self.get_parameter('max_vel_x').value)
+        self.v_min = float(self.get_parameter('min_vel_x').value)
+        self.w_max = float(self.get_parameter('max_vel_theta').value)
+
+        # Sensor state
+        self._scan_36 = np.full(N_SECTORS, LIDAR_MAX, dtype=np.float32)
+        self._has_scan = False
+        self._ox = 0.0
+        self._oy = 0.0
+        self._oyaw = 0.0
+        self._v = 0.0
+        self._w = 0.0
+        self._has_odom = False
+        self._tracks: List[Dict] = []
+        self._last_track_wall = 0.0
+
+        # Static map state
+        self._map_occ: Optional[np.ndarray] = None
+        self._map_res = 0.05
+        self._map_ox = 0.0
+        self._map_oy = 0.0
+        self._map_w = 0
+        self._map_h = 0
+
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+
+        map_qos = QoSProfile(
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
+        )
+        self.create_subscription(OccupancyGrid, '/map', self._map_cb, map_qos, callback_group=self.cb_group)
+        self.create_subscription(LaserScan, '/scan', self._scan_cb, qos_profile_sensor_data, callback_group=self.cb_group)
+        self.create_subscription(Odometry, '/odom', self._odom_cb, 20, callback_group=self.cb_group)
+        self.create_subscription(String, '/tracked_obstacles/json', self._track_cb, 10, callback_group=self.cb_group)
+
+        self.cmd_pub = self.create_publisher(Twist, cmd_topic, 10)
+        self.plan_pub = self.create_publisher(Path, '/plan', 10)
+
+        self._action_server = ActionServer(
+            self,
+            NavigateToPose,
+            'navigate_to_pose',
+            execute_callback=self._execute_goal,
+            goal_callback=self._goal_cb,
+            cancel_callback=self._cancel_cb,
+            callback_group=self.cb_group,
+        )
+
+        self.get_logger().info(
+            f'RLLocalPlanner ready ({self.rate_hz:.0f} Hz) | policy={policy_path} | cmd_vel={cmd_topic}'
+        )
+
+    def _map_cb(self, msg: OccupancyGrid) -> None:
+        self._map_res = msg.info.resolution
+        self._map_ox = msg.info.origin.position.x
+        self._map_oy = msg.info.origin.position.y
+        self._map_w = msg.info.width
+        self._map_h = msg.info.height
+        raw = np.array(msg.data, dtype=np.int16).reshape((self._map_h, self._map_w))
+        occ = (raw >= 50) | (raw < 0)
+        inflate_cells = max(1, int(math.ceil(self.map_inflate_m / max(self._map_res, 1e-3))))
+        self._map_occ = dilate_binary_grid(occ, inflate_cells)
+        self.get_logger().info(
+            f'Loaded static /map ({self._map_w}x{self._map_h}, res={self._map_res:.3f}m, inflated {inflate_cells} cells)'
+        )
+
+    def _scan_cb(self, msg: LaserScan) -> None:
+        ranges = np.asarray(msg.ranges, dtype=np.float32)
+        angles = msg.angle_min + np.arange(ranges.size, dtype=np.float32) * msg.angle_increment
+        r_min = max(LIDAR_MIN, float(msg.range_min))
+        r_max = min(LIDAR_MAX, float(msg.range_max) if msg.range_max > 0.0 else LIDAR_MAX)
+        valid = np.isfinite(ranges) & (ranges >= r_min) & (ranges <= r_max)
+
+        sectors = np.full(N_SECTORS, LIDAR_MAX, dtype=np.float32)
+        if np.any(valid):
+            rv = ranges[valid]
+            av = (angles[valid] + math.pi) % (2.0 * math.pi) - math.pi
+            bins = np.floor((av + math.pi) / (2.0 * math.pi) * N_SECTORS).astype(np.int32)
+            bins = np.clip(bins, 0, N_SECTORS - 1)
+            np.minimum.at(sectors, bins, rv)
+        self._scan_36 = sectors
+        self._has_scan = True
+
+    def _odom_cb(self, msg: Odometry) -> None:
+        self._ox = float(msg.pose.pose.position.x)
+        self._oy = float(msg.pose.pose.position.y)
+        self._oyaw = quat_to_yaw(msg.pose.pose.orientation)
+        self._v = float(msg.twist.twist.linear.x)
+        self._w = float(msg.twist.twist.angular.z)
+        self._has_odom = True
+
+    def _track_cb(self, msg: String) -> None:
+        try:
+            data = json.loads(msg.data)
+        except json.JSONDecodeError:
+            return
+        self._tracks = [tr for tr in data.get('tracks', []) if int(tr.get('hits', 0)) >= 2]
+        self._last_track_wall = time.monotonic()
+
+    def _get_map_pose(self) -> Optional[Tuple[float, float, float]]:
+        try:
+            tf_st = self.tf_buffer.lookup_transform('map', 'base_footprint', Time(), timeout=Duration(seconds=0.05))
+            x = float(tf_st.transform.translation.x)
+            y = float(tf_st.transform.translation.y)
+            yaw = quat_to_yaw(tf_st.transform.rotation)
+            return x, y, yaw
+        except TransformException:
+            if self._has_odom:
+                return self._ox, self._oy, self._oyaw
+            return None
+
+    def _compute_distance_field(self, gx: float, gy: float) -> Optional[np.ndarray]:
+        if self._map_occ is None:
+            return None
+        gc = int(np.clip(math.floor((gx - self._map_ox) / self._map_res), 0, self._map_w - 1))
+        gr = int(np.clip(math.floor((gy - self._map_oy) / self._map_res), 0, self._map_h - 1))
+        occ = self._map_occ.copy()
+        occ[gr, gc] = False
+        dist = np.full((self._map_h, self._map_w), np.inf, dtype=np.float32)
+        dist[gr, gc] = 0.0
+        q = deque([(gr, gc)])
+        nbrs = [
+            (-1, 0, self._map_res), (1, 0, self._map_res), (0, -1, self._map_res), (0, 1, self._map_res),
+            (-1, -1, self._map_res * 1.4142), (-1, 1, self._map_res * 1.4142),
+            (1, -1, self._map_res * 1.4142), (1, 1, self._map_res * 1.4142),
+        ]
+        while q:
+            r, c = q.popleft()
+            d0 = dist[r, c]
+            for dr, dc, cost in nbrs:
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < self._map_h and 0 <= nc < self._map_w and not occ[nr, nc]:
+                    nd = d0 + cost
+                    if nd + 1e-4 < dist[nr, nc]:
+                        dist[nr, nc] = nd
+                        q.append((nr, nc))
+        return dist
+
+    def _trace_waypoint_and_path(
+        self, dist_field: Optional[np.ndarray], rx: float, ry: float, gx: float, gy: float
+    ) -> Tuple[float, float, List[Tuple[float, float]]]:
+        if dist_field is None or math.hypot(gx - rx, gy - ry) <= self.lookahead_m:
+            return gx, gy, [(rx, ry), (gx, gy)]
+
+        c = int(np.clip(math.floor((rx - self._map_ox) / self._map_res), 0, self._map_w - 1))
+        r = int(np.clip(math.floor((ry - self._map_oy) / self._map_res), 0, self._map_h - 1))
+        if not np.isfinite(dist_field[r, c]):
+            best_d = np.inf
+            best_rc = (r, c)
+            for dr in range(-4, 5):
+                for dc in range(-4, 5):
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < self._map_h and 0 <= nc < self._map_w and dist_field[nr, nc] < best_d:
+                        best_d = dist_field[nr, nc]
+                        best_rc = (nr, nc)
+            r, c = best_rc
+            if not np.isfinite(best_d):
+                return gx, gy, [(rx, ry), (gx, gy)]
+
+        look_steps = max(1, int(round(self.lookahead_m / self._map_res)))
+        pts = []
+        wx, wy = gx, gy
+        for step_i in range(1, 120):
+            best_d = dist_field[r, c]
+            best_rc = (r, c)
+            for dr in (-1, 0, 1):
+                for dc in (-1, 0, 1):
+                    if dr == 0 and dc == 0:
+                        continue
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < self._map_h and 0 <= nc < self._map_w and dist_field[nr, nc] < best_d:
+                        best_d = dist_field[nr, nc]
+                        best_rc = (nr, nc)
+            if best_rc == (r, c):
+                break
+            r, c = best_rc
+            px = self._map_ox + (c + 0.5) * self._map_res
+            py = self._map_oy + (r + 0.5) * self._map_res
+            pts.append((px, py))
+            if step_i == look_steps:
+                wx, wy = px, py
+        if len(pts) < look_steps and pts:
+            wx, wy = pts[-1]
+        return wx, wy, pts
+
+    def _publish_plan(self, pts: List[Tuple[float, float]]) -> None:
+        path = Path()
+        path.header.frame_id = 'map'
+        path.header.stamp = self.get_clock().now().to_msg()
+        for px, py in pts:
+            ps = PoseStamped()
+            ps.header = path.header
+            ps.pose.position.x = float(px)
+            ps.pose.position.y = float(py)
+            ps.pose.orientation.w = 1.0
+            path.poses.append(ps)
+        self.plan_pub.publish(path)
+
+    def _build_obs(self, rx: float, ry: float, ryaw: float, wx: float, wy: float, gx: float, gy: float) -> np.ndarray:
+        obs = np.zeros(OBS_DIM, dtype=np.float32)
+        obs[0:N_SECTORS] = np.clip(self._scan_36 / LIDAR_MAX, 0.0, 1.0)
+
+        ldist = math.hypot(wx - rx, wy - ry)
+        lang = wrap_angle(math.atan2(wy - ry, wx - rx) - ryaw)
+        obs[36] = min(ldist, 2.0) / 2.0
+        obs[37] = math.cos(lang)
+        obs[38] = math.sin(lang)
+
+        gdist = math.hypot(gx - rx, gy - ry)
+        gang = wrap_angle(math.atan2(gy - ry, gx - rx) - ryaw)
+        obs[39] = min(gdist, 4.0) / 4.0
+        obs[40] = math.cos(gang)
+        obs[41] = math.sin(gang)
+
+        obs[42] = float(np.clip(self._v / V_MAX, -1.0, 1.0))
+        obs[43] = float(np.clip(self._w / W_MAX, -1.0, 1.0))
+
+        # Tracks are in odom frame -> transform to robot body frame using odom pose
+        active_tracks = self._tracks if (time.monotonic() - self._last_track_wall) <= 0.65 else []
+        if active_tracks and self._has_odom:
+            co, so = math.cos(self._oyaw), math.sin(self._oyaw)
+            ranked = sorted(
+                active_tracks,
+                key=lambda tr: math.hypot(float(tr['x']) - self._ox, float(tr['y']) - self._oy),
+            )[:TOP_K_TRACKS]
+            for i, tr in enumerate(ranked):
+                base = 44 + i * 4
+                dx = float(tr['x']) - self._ox
+                dy = float(tr['y']) - self._oy
+                vx = float(tr['vx'])
+                vy = float(tr['vy'])
+                bx = dx * co + dy * so
+                by = -dx * so + dy * co
+                bvx = vx * co + vy * so
+                bvy = -vx * so + vy * co
+                obs[base + 0] = float(np.clip(bx / 2.0, -1.0, 1.0))
+                obs[base + 1] = float(np.clip(by / 2.0, -1.0, 1.0))
+                obs[base + 2] = float(np.clip(bvx / 0.35, -1.0, 1.0))
+                obs[base + 3] = float(np.clip(bvy / 0.35, -1.0, 1.0))
+        return obs
+
+    def _goal_cb(self, _goal_request) -> GoalResponse:
+        return GoalResponse.ACCEPT
+
+    def _cancel_cb(self, _goal_handle) -> CancelResponse:
+        return CancelResponse.ACCEPT
+
+    def _execute_goal(self, goal_handle) -> NavigateToPose.Result:
+        gx = float(goal_handle.request.pose.pose.position.x)
+        gy = float(goal_handle.request.pose.pose.position.y)
+        dist_field = self._compute_distance_field(gx, gy)
+        dt = 1.0 / max(self.rate_hz, 1.0)
+        tick = 0
+
+        try:
+            while rclpy.ok():
+                t0 = time.monotonic()
+                if goal_handle.is_cancel_requested:
+                    self.cmd_pub.publish(Twist())
+                    goal_handle.canceled()
+                    return NavigateToPose.Result()
+
+                pose = self._get_map_pose()
+                if pose is None or not self._has_scan:
+                    time.sleep(0.05)
+                    continue
+
+                rx, ry, ryaw = pose
+                gdist = math.hypot(gx - rx, gy - ry)
+                if gdist <= self.goal_tol:
+                    self.cmd_pub.publish(Twist())
+                    goal_handle.succeed()
+                    return NavigateToPose.Result()
+
+                wx, wy, pts = self._trace_waypoint_and_path(dist_field, rx, ry, gx, gy)
+                if tick % 5 == 0:
+                    self._publish_plan(pts)
+                tick += 1
+
+                obs = self._build_obs(rx, ry, ryaw, wx, wy, gx, gy)
+                act = self.policy.act(obs)
+                a_v = float(np.clip(act[0], -1.0, 1.0))
+                a_w = float(np.clip(act[1], -1.0, 1.0))
+                v_cmd = a_v * self.v_max if a_v >= 0.0 else a_v * abs(self.v_min)
+                w_cmd = a_w * self.w_max
+
+                tw = Twist()
+                tw.linear.x = float(v_cmd)
+                tw.angular.z = float(w_cmd)
+                self.cmd_pub.publish(tw)
+
+                sleep_t = dt - (time.monotonic() - t0)
+                if sleep_t > 0.0:
+                    time.sleep(sleep_t)
+        finally:
+            self.cmd_pub.publish(Twist())
+
+        goal_handle.abort()
+        return NavigateToPose.Result()
+
+
+def main(args=None) -> None:
+    rclpy.init(args=args)
+    node = RLLocalPlannerNode()
+    executor = MultiThreadedExecutor(num_threads=4)
+    executor.add_node(node)
+    try:
+        executor.spin()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if rclpy.ok():
+            try:
+                node.cmd_pub.publish(Twist())
+            except Exception:
+                pass
+        executor.shutdown()
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

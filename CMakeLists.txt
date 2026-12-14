@@ -83,6 +83,11 @@ install(PROGRAMS
   RENAME predictive_safety_filter
 )
 install(PROGRAMS
+  tb3_predictive_nav/rl_local_planner.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME rl_local_planner
+)
+install(PROGRAMS
   tb3_predictive_nav/estop.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME estop

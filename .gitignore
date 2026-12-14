@@ -4,10 +4,13 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# ROS 2 / colcon
+# ROS 2 / colcon & local RL deps
 build/
 install/
 log/
+.pydeps/
+.venv/
+rl_nav/demos/
 
 # Large experiment data & recordings (keep CSV summaries tracked, ignore raw bags/videos/sim logs)
 *.bag
