@@ -25,11 +25,16 @@ Fixes found in smoke tests:
 2. SAC gradient steps (~30 ms) stalled the 10 Hz loop → learn between episodes
    (`train_freq=(1,'episode')`, `gradient_steps=-1`, `torch.set_num_threads(2)`): 8.3–9.1 steps/s.
 3. SB3 resets (sends the next goal) *before* learning → Nav2 drove ~20 s with no residual.
-   Fix: Gazebo is paused (`/pause_physics`) during learning, unpaused after. **Implemented,
-   smoke test #3 was stopped before finishing — re-run it first.**
+   Fix: Gazebo is paused (`/pause_physics`) during learning, unpaused after.
+   Verified (smoke test #3, 3 000 steps): every episode 6.7–9.8 steps/s, no stalled episodes.
+
+Also ready (code only, waiting for a trained model):
+- `scripts/run_week7_sim_suite.py --controllers mppi_pred_rl --rl-model <final.zip>` (opt-in 4th controller).
+- `launch/real_predictive_nav.launch.py residual_mode:=policy residual_model:=<final.zip>`
+  (real limits 0.18 / −0.16 / 1.6; default `none` = unchanged). Robot test only with the user present.
 
 ## Next steps
-1. Smoke test #3 (≈ 8 min) — check every episode runs at ~9 steps/s (no "few steps, long elapsed"):
+1. ~~Smoke test #3~~ done. (≈ 8 min) — check every episode runs at ~9 steps/s (no "few steps, long elapsed"):
    ```bash
    source ~/turtlebot3_ws_test2/install/setup.bash && source /usr/share/gazebo/setup.sh
    cd ~/turtlebot3_ws_test2/src/tb3_predictive_nav

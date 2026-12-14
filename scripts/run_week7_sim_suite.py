@@ -62,6 +62,9 @@ SCENARIOS: Dict[str, Dict[str, str]] = {
 }
 
 ALL_CONTROLLERS = ['dwb', 'mppi', 'mppi_pred']
+# mppi_pred + residual RL policy (opt-in: needs a trained model, see --rl-model)
+EXTRA_CONTROLLERS = ['mppi_pred_rl']
+RL_MODEL = ''
 
 
 def count_valid_csv_rows(path: Path) -> int:
@@ -80,7 +83,9 @@ def count_valid_csv_rows(path: Path) -> int:
 
 
 def build_launch_cmd(controller: str, sc_cfg: Dict[str, str]) -> List[str]:
-    if controller == 'mppi_pred':
+    if controller in ('mppi_pred', 'mppi_pred_rl'):
+        residual = ([f'residual_mode:=policy', f'residual_model:={RL_MODEL}']
+                    if controller == 'mppi_pred_rl' else [])
         return [
             'ros2', 'launch', 'tb3_predictive_nav', 'week6_pred.launch.py',
             f"scenario:={sc_cfg['scenario']}",
@@ -91,7 +96,7 @@ def build_launch_cmd(controller: str, sc_cfg: Dict[str, str]) -> List[str]:
             f"seed:={sc_cfg['seed']}",
             'gui:=false',
             'rviz:=false',
-        ]
+        ] + residual
     return [
         'ros2', 'launch', 'tb3_predictive_nav', 'week3_sim.launch.py',
         f"controller:={controller}",
@@ -186,7 +191,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description='Run Week 7 simulation experiment matrix (resumable).')
     parser.add_argument('--runs-per-case', type=int, default=50,
                         help='Trials per (controller, scenario) cell (50 => 600 total; fallback 20 => 240)')
-    parser.add_argument('--controllers', nargs='+', default=ALL_CONTROLLERS, choices=ALL_CONTROLLERS)
+    parser.add_argument('--controllers', nargs='+', default=ALL_CONTROLLERS,
+                        choices=ALL_CONTROLLERS + EXTRA_CONTROLLERS)
+    parser.add_argument('--rl-model', default=str(Path(__file__).resolve().parent.parent / 'results'
+                                                  / 'rl' / 'sac_v1' / 'final.zip'),
+                        help='SAC model for controller mppi_pred_rl')
     parser.add_argument('--scenarios', nargs='+', default=list(SCENARIOS.keys()), choices=list(SCENARIOS.keys()))
     parser.add_argument('--out-dir', default='',
                         help='Output folder (default: results/week7_sim)')
@@ -197,6 +206,10 @@ def main() -> None:
     parser.add_argument('--force', action='store_true',
                         help='Re-run cells even if completed CSV already exists')
     args = parser.parse_args()
+    global RL_MODEL
+    RL_MODEL = args.rl_model
+    if 'mppi_pred_rl' in args.controllers and not Path(RL_MODEL).is_file():
+        parser.error(f'mppi_pred_rl needs a trained model: {RL_MODEL} not found (use --rl-model)')
 
     repo_root = Path(__file__).resolve().parent.parent
     out_dir = Path(args.out_dir) if args.out_dir else (repo_root / 'results' / 'week7_sim')

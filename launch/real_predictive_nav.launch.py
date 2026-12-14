@@ -85,20 +85,44 @@ def generate_launch_description():
         }],
     )
 
-    safety_filter = Node(
-        package='tb3_predictive_nav',
-        executable='predictive_safety_filter',
-        name='predictive_safety_filter',
-        output='screen',
-        parameters=[{
-            'use_sim_time': False,
-            'max_vel_x': 0.18,
-            'min_vel_x': -0.16,
-            'max_vel_theta': 1.6,
-            'dyn_safe_dist': 0.26,
-            'stat_safe_dist': 0.19,
-        }],
-    )
+    def shield(ctx):
+        """Safety filter (+ optional residual RL layer in front of it)."""
+        residual_mode = LaunchConfiguration('residual_mode').perform(ctx).strip().lower()
+        residual_model = LaunchConfiguration('residual_model').perform(ctx)
+        nodes = [Node(
+            package='tb3_predictive_nav',
+            executable='predictive_safety_filter',
+            name='predictive_safety_filter',
+            output='screen',
+            parameters=[{
+                'use_sim_time': False,
+                'max_vel_x': 0.18,
+                'min_vel_x': -0.16,
+                'max_vel_theta': 1.6,
+                'dyn_safe_dist': 0.26,
+                'stat_safe_dist': 0.19,
+            }],
+            remappings=[] if residual_mode == 'none' else [('/cmd_vel_raw', '/cmd_vel_residual')],
+        )]
+        if residual_mode != 'none':
+            nodes.append(Node(
+                package='tb3_predictive_nav',
+                executable='residual_policy',
+                name='residual_policy',
+                output='screen',
+                parameters=[{
+                    'use_sim_time': False,
+                    'mode': residual_mode,           # off | policy (train is sim-only)
+                    'model_path': residual_model,
+                    # real MPPI limits (sim training used 0.22 / -0.20 / 2.2; obs scales are fixed)
+                    'max_vel_x': 0.18,
+                    'min_vel_x': -0.16,
+                    'max_vel_theta': 1.6,
+                }],
+            ))
+        return nodes
+
+    safety_filter = OpaqueFunction(function=shield)
 
     gate = Node(package='tb3_predictive_nav', executable='wait_for_robot',
                 name='wait_for_robot', output='screen')
@@ -110,6 +134,11 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('slam', default_value='false',
                               description='true = no preloaded map, live Cartographer SLAM'),
+        DeclareLaunchArgument('residual_mode', default_value='none',
+                              description="residual RL layer: 'none' (not launched), 'off' "
+                                          "(pass-through test), 'policy' (trained model)"),
+        DeclareLaunchArgument('residual_model', default_value='',
+                              description='SAC .zip for residual_mode:=policy'),
         # Start gate: only bring up the stack once /scan + odom TF + laser TF flow
         gate,
         RegisterEventHandler(OnProcessExit(
