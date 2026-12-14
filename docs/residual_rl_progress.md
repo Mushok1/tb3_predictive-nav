@@ -1,0 +1,55 @@
+# Residual RL (option 5) — progress and how to continue
+
+Branch `test2`, workspace `~/turtlebot3_ws_test2` (separate from `main` in `~/turtlebot3_ws`).
+
+## Idea
+Nav2 MPPI + prediction stays unchanged. A SAC policy adds a small correction
+(dv ≤ 0.06 m/s, dw ≤ 0.6 rad/s) to MPPI's command; the predictive safety filter stays last.
+
+```
+Nav2 MPPI (+prediction layer) -> velocity_smoother -> /cmd_vel_raw
+   -> residual_policy (off | train | policy) -> /cmd_vel_residual
+   -> predictive_safety_filter -> /cmd_vel
+```
+
+## Done
+| Stage | What | Status |
+|---|---|---|
+| 1 | `tb3_predictive_nav/residual_policy.py`, wired into `launch/week6_pred.launch.py` (`residual_mode`, `residual_model`) | verified in sim: 46-D obs at ~9.5 Hz, zero action = exact pass-through, (+1,−1) → +0.060 / −0.600 |
+| 2 | `tb3_predictive_nav/residual_env.py` (Gymnasium, Nav2 in loop) + `/sim_obstacles/randomize` in `moving_obstacles.py` (`pool_size`) | verified: random start/goal/obstacles per episode, outcomes detected |
+| 3 | `scripts/train_residual.py` (SAC, owns an isolated sim: ROS_DOMAIN_ID 88, own Gazebo port, readiness wait, relaunch on crash, checkpoints, `episodes.csv`, TensorBoard) | smoke-tested; two fixes applied (below) |
+| 4 | `scripts/eval_residual.py` (paired eval: zero residual vs policy on identical unseen seeds) | written, not run yet |
+
+Fixes found in smoke tests:
+1. Gazebo port clash between runs → each training/eval sim gets its own `GAZEBO_MASTER_URI`.
+2. SAC gradient steps (~30 ms) stalled the 10 Hz loop → learn between episodes
+   (`train_freq=(1,'episode')`, `gradient_steps=-1`, `torch.set_num_threads(2)`): 8.3–9.1 steps/s.
+3. SB3 resets (sends the next goal) *before* learning → Nav2 drove ~20 s with no residual.
+   Fix: Gazebo is paused (`/pause_physics`) during learning, unpaused after. **Implemented,
+   smoke test #3 was stopped before finishing — re-run it first.**
+
+## Next steps
+1. Smoke test #3 (≈ 8 min) — check every episode runs at ~9 steps/s (no "few steps, long elapsed"):
+   ```bash
+   source ~/turtlebot3_ws_test2/install/setup.bash && source /usr/share/gazebo/setup.sh
+   cd ~/turtlebot3_ws_test2/src/tb3_predictive_nav
+   python3 scripts/train_residual.py --steps 3000 --run smoke --checkpoint-every 1000 --ramp-steps 1000
+   ```
+2. Full training (~3–4 h, resumable with `--resume`; Ctrl+C saves a checkpoint):
+   ```bash
+   python3 scripts/train_residual.py --steps 100000 --run sac_v1
+   tensorboard --logdir results/rl/sac_v1/tb      # optional
+   ```
+3. Paired evaluation on 50 unseen episodes:
+   ```bash
+   python3 scripts/eval_residual.py --model results/rl/sac_v1/final.zip --episodes 50
+   ```
+4. Add controller `mppi_pred_rl` to `scripts/run_week7_sim_suite.py`
+   (`week6_pred.launch.py residual_mode:=policy residual_model:=<final.zip>`) and run the
+   4 scenarios × 50 runs for the benchmark table.
+5. Real-robot hook in `launch/real_predictive_nav.launch.py` (`residual_mode`, `residual_model`,
+   safety-filter remap, real limits 0.18 / −0.16 / 1.6) — test only with the user present.
+
+All training/eval sims run in isolated local-only ROS domains (88/89) and cannot reach the real robot.
+Dependencies (installed with `pip3 install --user`): torch 2.5.1 (CPU), stable-baselines3 2.4.1,
+gymnasium 1.0.0, numpy pinned at 1.26.4.

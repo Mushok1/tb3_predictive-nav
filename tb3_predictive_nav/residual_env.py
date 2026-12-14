@@ -37,6 +37,7 @@ from nav2_msgs.action import NavigateToPose
 from geometry_msgs.msg import PoseStamped
 from rclpy.time import Time
 from std_msgs.msg import Float32MultiArray, String
+from std_srvs.srv import Empty
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from tb3_predictive_nav.goal_evaluator import GoalEvaluator, yaw_to_quaternion
@@ -56,6 +57,8 @@ class _EnvNode(GoalEvaluator):
         self.create_subscription(Float32MultiArray, '/rl/obs', self._obs_cb, 10)
         self.action_pub = self.create_publisher(Float32MultiArray, '/rl/action', 10)
         self.rand_pub = self.create_publisher(String, '/sim_obstacles/randomize', 10)
+        self.pause_cli = self.create_client(Empty, '/pause_physics')
+        self.unpause_cli = self.create_client(Empty, '/unpause_physics')
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
 
@@ -105,6 +108,32 @@ class ResidualNavEnv(gym.Env):
         self.stats = {}
 
     # ------------------------------------------------------------------ helpers
+    def wait_until_ready(self, timeout: float = 180.0) -> bool:
+        """True once Nav2's navigate_to_pose server is up and /rl/obs is flowing."""
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.1)
+            if self.node.obs_count > 5 and self.node._client.server_is_ready():
+                self._spin(5.0)  # let AMCL / costmaps settle
+                return True
+        return False
+
+    def _call_empty(self, cli) -> bool:
+        if not cli.wait_for_service(timeout_sec=2.0):
+            return False
+        fut = cli.call_async(Empty.Request())
+        end = time.monotonic() + 3.0
+        while not fut.done() and time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.02)
+        return fut.done()
+
+    def pause(self) -> bool:
+        """Freeze Gazebo (sim time stops, so Nav2 and the obstacles stop) - used while SAC learns."""
+        return self._call_empty(self.node.pause_cli)
+
+    def unpause(self) -> bool:
+        return self._call_empty(self.node.unpause_cli)
+
     def _spin(self, sec: float) -> None:
         end = time.monotonic() + sec
         while time.monotonic() < end:
@@ -195,13 +224,21 @@ class ResidualNavEnv(gym.Env):
         goal.pose = pose
         if not self.node._client.wait_for_server(timeout_sec=15.0):
             raise RuntimeError('navigate_to_pose server not available - is the sim stack running?')
-        send = self.node._client.send_goal_async(goal)
-        end = time.monotonic() + 5.0
-        while not send.done() and time.monotonic() < end:
-            rclpy.spin_once(self.node, timeout_sec=0.02)
-        self.goal_handle = send.result()
-        self.result_future = self.goal_handle.get_result_async() if (
-            self.goal_handle is not None and self.goal_handle.accepted) else None
+        self.goal_handle, self.result_future = None, None
+        for attempt in range(3):
+            pose.header.stamp = self.node.get_clock().now().to_msg()
+            send = self.node._client.send_goal_async(goal)
+            end = time.monotonic() + 5.0
+            while not send.done() and time.monotonic() < end:
+                rclpy.spin_once(self.node, timeout_sec=0.02)
+            gh = send.result() if send.done() else None
+            if gh is not None and gh.accepted:
+                self.goal_handle, self.result_future = gh, gh.get_result_async()
+                break
+            self._spin(2.0)
+        if self.result_future is None:
+            # Nav2 is down / not active: let the trainer save and relaunch the sim
+            raise RuntimeError('Nav2 rejected the goal 3 times')
 
         self.goal_xy = (gx, gy)
         self.node._reset_metrics()

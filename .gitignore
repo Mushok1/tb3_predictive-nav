@@ -23,3 +23,8 @@ results/week7_sim/logs/
 .DS_Store
 .vscode/
 *.swp
+
+# Residual RL training artefacts (large; keep only final.zip + CSVs)
+results/rl/*/checkpoints/
+results/rl/*/tb/
+results/rl/*/*.log

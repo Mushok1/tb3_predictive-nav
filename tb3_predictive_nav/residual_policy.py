@@ -17,8 +17,8 @@ obs_rate_hz, so the training env and the deployed policy see exactly the same fe
 
 Observation (OBS_DIM = 46, all roughly in [-1, 1]):
   [0:24]  LiDAR: min range per 15-deg sector (robot frame, sector 0 = straight ahead), / range_norm
-  [24:26] MPPI command (v / v_max, w / w_max)
-  [26:28] measured velocity from /odom (v / v_max, w / w_max)
+  [24:26] MPPI command (v / 0.22, w / 2.2)
+  [26:28] measured velocity from /odom (v / 0.22, w / 2.2)
   [28:31] local goal = point on Nav2's /plan ~lookahead_m ahead: (dist / lookahead_m, sin, cos)
   [31:46] 3 nearest confirmed tracks in robot frame: (x, y, vx, vy) / norms + valid flag (5 each)
 """
@@ -41,6 +41,10 @@ from tf2_ros import Buffer, TransformException, TransformListener
 N_SECTORS = 24
 N_TRACKS = 3
 OBS_DIM = N_SECTORS + 2 + 2 + 3 + 5 * N_TRACKS  # 46
+# Fixed observation scales (independent of the clip limits, so sim-trained policies see the
+# same feature scale on the real robot, whose limits are tighter).
+V_NORM = 0.22
+W_NORM = 2.2
 
 
 def yaw_of(q) -> float:
@@ -55,9 +59,10 @@ class ResidualPolicy(Node):
         self.model_path = str(p('model_path', '').value)
         self.dv_max = float(p('dv_max', 0.06).value)
         self.dw_max = float(p('dw_max', 0.6).value)
+        # clip limits = MPPI limits (sim: 0.22 / -0.20 / 2.2; real: 0.18 / -0.16 / 1.6)
         self.v_max = float(p('max_vel_x', 0.22).value)
-        self.v_min = float(p('min_vel_x', -0.10).value)
-        self.w_max = float(p('max_vel_theta', 2.0).value)
+        self.v_min = float(p('min_vel_x', -0.20).value)
+        self.w_max = float(p('max_vel_theta', 2.2).value)
         self.range_norm = float(p('range_norm', 3.5).value)
         self.lookahead = float(p('lookahead_m', 0.8).value)
         self.track_norm = float(p('track_pos_norm', 2.0).value)
@@ -206,8 +211,8 @@ class ResidualPolicy(Node):
         v, w = self.mppi if self._age(self.mppi_stamp) < self.cmd_timeout else (0.0, 0.0)
         obs = np.concatenate([
             self._scan_sectors(),
-            np.array([v / self.v_max, w / self.w_max], dtype=np.float32),
-            np.array([self.odom_v / self.v_max, self.odom_w / self.w_max], dtype=np.float32),
+            np.array([v / V_NORM, w / W_NORM], dtype=np.float32),
+            np.array([self.odom_v / V_NORM, self.odom_w / W_NORM], dtype=np.float32),
             self._local_goal(),
             self._track_features(),
         ]).astype(np.float32)
