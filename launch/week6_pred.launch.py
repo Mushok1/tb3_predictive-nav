@@ -121,7 +121,8 @@ def _setup(context, *args, **kwargs):
             executable='obstacle_predictor',
             name='obstacle_predictor',
             output='screen',
-            parameters=[{
+            # params_file may carry an obstacle_predictor section (tuning); launch args win
+            parameters=[params_file, {
                 'use_sim_time': True,
                 'horizon_sec': horizon_sec,
             }],
@@ -131,7 +132,7 @@ def _setup(context, *args, **kwargs):
             executable='predictive_safety_filter',
             name='predictive_safety_filter',
             output='screen',
-            parameters=[{'use_sim_time': True}],
+            parameters=[params_file, {'use_sim_time': True}],
             # with the residual RL layer the shield filters the corrected command instead
             remappings=[] if residual_mode == 'none' else [('/cmd_vel_raw', '/cmd_vel_residual')],
         ),

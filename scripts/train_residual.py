@@ -51,13 +51,13 @@ class RampedActionWrapper(gym.ActionWrapper):
         return np.asarray(act, dtype=np.float32) * self.scale()
 
 
-def launch_sim(domain: int, log_path: Path) -> subprocess.Popen:
+def launch_sim(domain: int, log_path: Path, extra_args=()) -> subprocess.Popen:
     env = dict(os.environ, ROS_DOMAIN_ID=str(domain), ROS_LOCALHOST_ONLY='1',
                GAZEBO_MASTER_URI=f'http://localhost:{11345 + domain}')  # own Gazebo port
     env.pop('FASTRTPS_DEFAULT_PROFILES_FILE', None)
     cmd = ['ros2', 'launch', 'tb3_predictive_nav', 'week6_pred.launch.py', 'gui:=false',
            'rviz:=false', 'scenario:=both', 'num_obstacles:=0', 'pool_size:=5',
-           'residual_mode:=train']
+           'residual_mode:=train'] + list(extra_args)
     log = log_path.open('a')
     return subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT,
                             preexec_fn=os.setsid)

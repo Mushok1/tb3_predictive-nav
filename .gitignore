@@ -28,3 +28,7 @@ results/week7_sim/logs/
 results/rl/*/checkpoints/
 results/rl/*/tb/
 results/rl/*/*.log
+
+# tuning: keep params/episodes/study, not sim logs
+results/tune/**/sim.log
+results/tune/**/worker*.log
