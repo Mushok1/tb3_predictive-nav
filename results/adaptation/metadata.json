@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-15",
+  "repository": "Mushok1/tb3_predictive-nav",
+  "source_commit": "035b4b895de33340acbaeb396003e94d37e61ca7",
+  "ros_distro": "humble",
+  "gazebo_classic_version": "11.10.2",
+  "python": "3.10.12",
+  "robot_model": "burger",
+  "ros_domain_id": 87,
+  "arena": "3x3 m Gazebo Classic",
+  "tuning_baseline": {
+    "episodes": 30,
+    "controllers": ["mppi", "mppi_pred"],
+    "scenarios": ["moving", "both"],
+    "prediction_horizon_sec": 2.0,
+    "directory": "tune"
+  },
+  "horizon_sweep": {
+    "episodes_per_candidate": 10,
+    "controller": "mppi_pred",
+    "horizons_sec": [1.0, 1.5, 2.5],
+    "directory": "horizons"
+  },
+  "heldout": {
+    "episodes": 20,
+    "controllers": ["mppi", "mppi_pred"],
+    "prediction_horizon_sec": 1.5,
+    "directory": "heldout_h1.5"
+  },
+  "limitations": [
+    "One selected goal per episode; robot start pose is fixed.",
+    "Held-out scenario counts are stochastic (11 both, 9 moving).",
+    "The 10-episode horizon comparison is exploratory and underpowered.",
+    "No neural network was trained; this pass tunes a Nav2 prediction horizon."
+  ]
+}

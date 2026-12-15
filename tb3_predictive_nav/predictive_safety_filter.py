@@ -198,6 +198,11 @@ class PredictiveSafetyFilterNode(Node):
         self._tracks: List[Dict] = []
         self._last_track_wall = 0.0
         self._scan_pts_odom = np.empty((0, 2), dtype=np.float64)
+        self._metric_ticks = 0
+        self._metric_interventions = 0
+        self._metric_delta_v = 0.0
+        self._metric_delta_w = 0.0
+        self._metric_report_wall = time.monotonic()
 
         self.create_subscription(Twist, '/cmd_vel_raw', self._cmd_cb, 10)
         self.create_subscription(Odometry, '/odom', self._odom_cb, 20)
@@ -304,7 +309,7 @@ class PredictiveSafetyFilterNode(Node):
                 self.cmd_pub.publish(Twist())
                 return
 
-        v_out, w_out, _ = select_safe_velocity(
+        v_out, w_out, intervened = select_safe_velocity(
             v_nav=self._v_nav,
             w_nav=self._w_nav,
             rx=self._rx,
@@ -325,6 +330,25 @@ class PredictiveSafetyFilterNode(Node):
         out.linear.x = v_out
         out.angular.z = w_out
         self.cmd_pub.publish(out)
+
+        self._metric_ticks += 1
+        if intervened:
+            self._metric_interventions += 1
+        self._metric_delta_v += abs(v_out - self._v_nav)
+        self._metric_delta_w += abs(w_out - self._w_nav)
+        elapsed = now_w - self._metric_report_wall
+        if elapsed >= 5.0:
+            pct = 100.0 * self._metric_interventions / max(1, self._metric_ticks)
+            mean_dv = self._metric_delta_v / max(1, self._metric_ticks)
+            mean_dw = self._metric_delta_w / max(1, self._metric_ticks)
+            self.get_logger().info(
+                f'filter_metrics window={elapsed:.1f}s ticks={self._metric_ticks} '
+                f'interventions={self._metric_interventions} ({pct:.1f}%) '
+                f'mean_abs_delta_v={mean_dv:.3f} mean_abs_delta_w={mean_dw:.3f}'
+            )
+            self._metric_ticks = self._metric_interventions = 0
+            self._metric_delta_v = self._metric_delta_w = 0.0
+            self._metric_report_wall = now_w
 
 
 def main(args=None) -> None:

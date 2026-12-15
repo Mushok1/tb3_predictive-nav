@@ -1,0 +1,11 @@
+episode,split,controller,scenario,obstacle_count,mode,min_speed,max_speed,horizon_sec,prediction_mode,seed,goal_idx,target_x,target_y,target_yaw,nav2_status,collision,success,elapsed_sec,path_length_m,min_clearance_m
+1,tune,mppi_pred,moving,4,bounce,0.056,0.151,1.5,linear,2101824725,1,0.0,0.0,0.0,SUCCEEDED,False,True,7.5,1.471,0.35
+2,tune,mppi_pred,moving,4,bounce,0.063,0.153,1.5,linear,899245096,1,1.1,0.1,1.57,SUCCEEDED,False,True,24.4,2.992,0.22
+3,tune,mppi_pred,moving,1,bounce,0.092,0.159,1.5,linear,1230657115,1,-1.15,0.05,-1.57,SUCCEEDED,False,True,8.0,1.3,0.277
+4,tune,mppi_pred,moving,3,bounce,0.061,0.146,1.5,linear,876210747,1,1.1,0.1,1.57,SUCCEEDED,False,True,25.5,4.066,0.143
+5,tune,mppi_pred,both,3,bounce,0.065,0.179,1.5,linear,242407418,1,1.1,1.1,-2.35,SUCCEEDED,False,True,26.2,3.865,0.166
+6,tune,mppi_pred,moving,4,bounce,0.061,0.174,1.5,linear,1332208058,1,-1.15,0.05,-1.57,SUCCEEDED,False,True,17.1,1.713,0.2
+7,tune,mppi_pred,both,3,bounce,0.098,0.168,1.5,linear,218751603,1,1.1,0.1,1.57,SUCCEEDED,False,True,51.7,5.711,0.158
+8,tune,mppi_pred,moving,4,patrol,0.075,0.156,1.5,linear,1642013430,1,1.1,-1.1,1.57,SUCCEEDED,False,True,10.5,2.146,0.248
+9,tune,mppi_pred,moving,1,patrol,0.053,0.15,1.5,linear,50733841,1,0.0,0.0,0.0,SUCCEEDED,False,True,7.4,1.45,0.345
+10,tune,mppi_pred,both,3,bounce,0.074,0.199,1.5,linear,1585267324,1,0.0,0.0,0.0,TIMEOUT,False,False,60.0,2.426,0.151

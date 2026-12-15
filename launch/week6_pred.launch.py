@@ -31,6 +31,7 @@ def _setup(context, *args, **kwargs):
     min_speed = float(LaunchConfiguration('min_speed').perform(context))
     max_speed = float(LaunchConfiguration('max_speed').perform(context))
     horizon_sec = float(LaunchConfiguration('horizon_sec').perform(context))
+    prediction_mode = LaunchConfiguration('prediction_mode').perform(context).strip().lower()
     params_file = LaunchConfiguration('params_file').perform(context)
 
     if scenario == 'moving':
@@ -120,6 +121,7 @@ def _setup(context, *args, **kwargs):
             parameters=[{
                 'use_sim_time': True,
                 'horizon_sec': horizon_sec,
+                'motion_model': prediction_mode,
             }],
         ),
         Node(
@@ -146,6 +148,8 @@ def generate_launch_description():
         DeclareLaunchArgument('min_speed', default_value='0.05'),
         DeclareLaunchArgument('max_speed', default_value='0.20'),
         DeclareLaunchArgument('horizon_sec', default_value='2.0'),
+        DeclareLaunchArgument('prediction_mode', default_value='linear',
+                              description="Obstacle forecast: 'linear' baseline or 'reflect' static-map bounce model"),
         DeclareLaunchArgument('params_file', default_value=default_params),
         DeclareLaunchArgument('gui', default_value='true'),
         DeclareLaunchArgument('rviz', default_value='true'),
