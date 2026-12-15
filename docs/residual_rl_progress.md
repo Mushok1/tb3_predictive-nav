@@ -117,6 +117,21 @@ cylinders blocking the corridor the robot needs - the case the residual should l
 `sac_v4`: same settings as `sac_v3` (caps 0.04/0.4, reward v3, target_entropy -4), new environment.
 Target: beat 75% / 7.5% in the paired eval.
 
+**Result (stopped at 40 533 steps, checkpoint kept):** same collapse as v2/v3 even on the fixed env:
+
+| episodes | steps | action scale | success | collision | timeout |
+|---|---|---|---|---|---|
+| 1-25 | 0.1k-6.7k | 0.25-0.50 | 76% | 8% | 16% |
+| 26-50 | 7k-15k | 0.50-0.82 | 40% | 28% | 32% |
+| 51-75 | 15k-23k | 1.0 | 44% | 24% | 32% |
+| 76-100 | 24k-32k | 1.0 | 40% | 16% | 44% |
+| 101-125 | 33k-40k | 1.0 | 12% | 60% | 28% |
+
+Conclusion: three runs (v2, v3, v4) with different caps / rewards / environments all get worse as the
+residual takes effect. With a real-time sim (~10 steps/s, ~130 episodes per 40k steps) SAC does not
+get enough data to learn a correction that beats MPPI + prediction. Residual RL paused - decision
+needed (see options in the chat / below).
+
 Resume (continues from the latest checkpoint + replay buffer; Ctrl+C saves again):
 ```bash
 source ~/turtlebot3_ws_test2/install/setup.bash && source /usr/share/gazebo/setup.sh
