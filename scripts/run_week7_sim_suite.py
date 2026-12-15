@@ -214,7 +214,7 @@ def main() -> None:
     parser.add_argument('--controllers', nargs='+', default=ALL_CONTROLLERS,
                         choices=ALL_CONTROLLERS + EXTRA_CONTROLLERS)
     parser.add_argument('--rl-model', default=str(Path(__file__).resolve().parent.parent / 'results'
-                                                  / 'rl' / 'sac_v3' / 'final.zip'),
+                                                  / 'rl' / 'sac_v4' / 'final.zip'),
                         help='SAC model for controller mppi_pred_rl')
     parser.add_argument('--scenarios', nargs='+', default=list(SCENARIOS.keys()), choices=list(SCENARIOS.keys()))
     parser.add_argument('--out-dir', default='',

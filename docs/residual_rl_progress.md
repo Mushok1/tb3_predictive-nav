@@ -86,15 +86,42 @@ only 15 (= 1.5 m of progress), so risky driving paid off. Changes for `sac_v3` (
   below **0.30 m** (was 0.25), action penalty 0.02 -> **0.1** (`residual_env.py` defaults)
 - SAC `target_entropy` -2 -> **-4** (less exploration)
 
-Decision rule for `sac_v3`: by 40k steps the success rate over the last 50 must be close to the
-baseline (~90%) with collisions <= ~10%; otherwise fall back to the conservative alternative
-(only allow the residual to *slow down / steer away*, i.e. dv <= 0) or drop residual RL.
+`sac_v3` result: same decline (success ~70% early -> ~25%, collisions -> ~48% by 40k steps).
+Stopped at 40 706 steps. Paired deterministic eval (20 unseen seeds): plain MPPI 45% success /
+20% collision vs policy 30% / 30% -> the policy hurts, BUT the baseline itself was far below the
+benchmark (91%): the training environment was the main problem.
+
+## Status 15 Dec 2026 (later): environment fixed, `sac_v4` started
+Environment bugs found with `eval_residual.py --baseline-only` (zero residual, 40 episodes) and
+per-second replays of failing seeds:
+1. Patrol cylinders were placed without checking the robot start, and moved during the few seconds
+   of robot reset/relocalisation -> collisions 0.1-2 s into episodes. Fix: park all cylinders during
+   the reset, lay out the new ones afterwards (>= 0.70 m from the start, also in patrol mode).
+2. Starts/goals 0.30 m from walls -> 0.40 m (robot radius 0.135 + inflation 0.24).
+3. Obstacle speeds up to 0.30 m/s (faster than the robot, 0.22) -> capped at 0.22.
+4. Main cause of timeouts: goal heading = straight start->goal direction while the planned path
+   reaches the goal from the side; within 0.4 m MPPI's GoalAngleCritic cancelled GoalCritic and the
+   robot froze ~0.25 m from the goal (> 0.18 tolerance) until timeout. Fix: goal heading = direction
+   of the last 0.3 m of the planned path (`ComputePathToPose`).
+
+Plain MPPI + prediction on the training distribution (40 episodes, seeds 200000+):
+
+| environment | success | collision | timeout |
+|---|---|---|---|
+| original | 60% | 10% | 30% |
+| fixes 1-3 | 60% | 5% | 35% |
+| fixes 1-4 (current) | **75%** | **7.5%** | **17.5%** |
+
+Comparable to the benchmark's hardest scenario (S4: mppi_pred 76%). Remaining timeouts are patrol
+cylinders blocking the corridor the robot needs - the case the residual should learn to handle.
+`sac_v4`: same settings as `sac_v3` (caps 0.04/0.4, reward v3, target_entropy -4), new environment.
+Target: beat 75% / 7.5% in the paired eval.
 
 Resume (continues from the latest checkpoint + replay buffer; Ctrl+C saves again):
 ```bash
 source ~/turtlebot3_ws_test2/install/setup.bash && source /usr/share/gazebo/setup.sh
 cd ~/turtlebot3_ws_test2/src/tb3_predictive_nav
-python3 scripts/train_residual.py --steps 100000 --run sac_v3 --resume
+python3 scripts/train_residual.py --steps 100000 --run sac_v4 --resume
 ```
 Do not run the main / test3 benchmark suites at the same time (their cleanup kills all Gazebo).
 
@@ -112,7 +139,7 @@ Do not run the main / test3 benchmark suites at the same time (their cleanup kil
    ```
 3. Paired evaluation on 50 unseen episodes:
    ```bash
-   python3 scripts/eval_residual.py --model results/rl/sac_v3/final.zip --episodes 50
+   python3 scripts/eval_residual.py --model results/rl/sac_v4/final.zip --episodes 50
    ```
 4. Add controller `mppi_pred_rl` to `scripts/run_week7_sim_suite.py`
    (`week6_pred.launch.py residual_mode:=policy residual_model:=<final.zip>`) and run the

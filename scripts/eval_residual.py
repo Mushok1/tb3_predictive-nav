@@ -59,6 +59,8 @@ def main() -> None:
     ap.add_argument('--seed-offset', type=int, default=100_000)
     ap.add_argument('--domain', type=int, default=89)
     ap.add_argument('--tag', default='')
+    ap.add_argument('--baseline-only', action='store_true',
+                    help='only run the zero-residual baseline (environment sanity check)')
     args = ap.parse_args()
 
     os.environ['ROS_DOMAIN_ID'] = str(args.domain)
@@ -71,7 +73,9 @@ def main() -> None:
     model_path = Path(args.model).resolve()
     run_dir = model_path.parent if model_path.parent.name != 'checkpoints' else model_path.parent.parent
     out_csv = run_dir / f'eval_{args.tag or model_path.stem}.csv'
-    model = SAC.load(model_path, device='cpu')
+    model = None if args.baseline_only else SAC.load(model_path, device='cpu')
+    if args.baseline_only:
+        out_csv = run_dir / f'eval_baseline_{args.tag or "env"}.csv'
 
     sim = launch_sim(args.domain, run_dir / 'eval_sim.log')
     rows = {'baseline': [], 'policy': []}
@@ -82,17 +86,20 @@ def main() -> None:
         with out_csv.open('w', newline='') as f:
             w = csv.writer(f)
             w.writerow(['seed', 'variant', 'outcome', 'elapsed', 'min_clearance', 'return', 'steps',
-                        'obstacles', 'mode', 'max_speed'])
+                        'obstacles', 'mode', 'max_speed', 'start', 'goal'])
             for i in range(args.episodes):
                 seed = args.seed_offset + i
-                for variant, m in (('baseline', None), ('policy', model)):
+                variants = (('baseline', None),) if args.baseline_only else \
+                    (('baseline', None), ('policy', model))
+                for variant, m in variants:
                     r = run_episode(env, seed, m)
                     rows[variant].append(r)
                     w.writerow([seed, variant, r['outcome'], r['elapsed'], r['min_clearance'],
-                                r['ret'], r['steps'], r['obstacles'], r['mode'], r['max_speed']])
+                                r['ret'], r['steps'], r['obstacles'], r['mode'], r['max_speed'],
+                                '%.2f %.2f' % tuple(r['start']), '%.2f %.2f' % tuple(r['goal'])])
                     f.flush()
                 print(f'[{i + 1}/{args.episodes}] seed {seed}: baseline={rows["baseline"][-1]["outcome"]:9s} '
-                      f'policy={rows["policy"][-1]["outcome"]}', flush=True)
+                      f'policy={rows["policy"][-1]["outcome"] if rows["policy"] else "-"}', flush=True)
         env.close()
     finally:
         kill_sim(sim)

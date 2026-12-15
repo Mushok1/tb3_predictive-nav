@@ -34,7 +34,8 @@ import numpy as np
 import rclpy
 import rclpy.parameter
 from gymnasium import spaces
-from nav2_msgs.action import NavigateToPose
+from nav2_msgs.action import ComputePathToPose, NavigateToPose
+from rclpy.action import ActionClient
 from geometry_msgs.msg import PoseStamped
 from rclpy.time import Time
 from std_msgs.msg import Float32MultiArray, String
@@ -64,6 +65,7 @@ class _EnvNode(GoalEvaluator):
         self.unpause_cli = self.create_client(Empty, '/unpause_physics')
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.path_client = ActionClient(self, ComputePathToPose, 'compute_path_to_pose')
 
     def _obs_cb(self, msg: Float32MultiArray) -> None:
         self.obs = np.asarray(msg.data, dtype=np.float32)
@@ -81,7 +83,7 @@ class ResidualNavEnv(gym.Env):
     metadata = {'render_modes': []}
 
     def __init__(self, seed: int = 0, include_fixed_boxes: bool = True, pool_size: int = 5,
-                 min_obstacles: int = 1, speed_range=(0.05, 0.30), min_goal_dist: float = 1.6,
+                 min_obstacles: int = 1, speed_range=(0.05, 0.22), min_goal_dist: float = 1.6,
                  max_episode_sec: float = 60.0, collision_dist: float = 0.125,
                  w_progress: float = 10.0, w_time: float = 0.01, w_clear: float = 1.0,
                  clear_c0: float = 0.30, w_act: float = 0.1, r_success: float = 20.0,
@@ -148,8 +150,9 @@ class ResidualNavEnv(gym.Env):
         while time.monotonic() < end:
             rclpy.spin_once(self.node, timeout_sec=0.02)
 
-    def _free(self, x: float, y: float, margin: float = 0.30) -> bool:
-        lim = ARENA_HALF - margin
+    def _free(self, x: float, y: float, margin: float = 0.30, wall_margin: float = 0.40) -> bool:
+        # wall_margin >= robot_radius 0.135 + inflation 0.24: start/goal outside the wall inflation
+        lim = ARENA_HALF - wall_margin
         if abs(x) > lim or abs(y) > lim:
             return False
         if self.include_fixed_boxes:
@@ -165,6 +168,38 @@ class ResidualNavEnv(gym.Env):
             if self._free(x, y):
                 return x, y
         return -1.1, -1.1
+
+    def _approach_yaw(self, pose: PoseStamped, fallback: float) -> float:
+        """Goal heading = direction of the planned path's last ~0.3 m.
+
+        With the straight start->goal heading, paths that reach the goal from the side made MPPI's
+        GoalAngleCritic cancel its GoalCritic ~0.25 m before the goal (robot froze until timeout)."""
+        if not self.node.path_client.wait_for_server(timeout_sec=2.0):
+            return fallback
+        req = ComputePathToPose.Goal()
+        req.goal = pose
+        req.use_start = False
+        send = self.node.path_client.send_goal_async(req)
+        end = time.monotonic() + 3.0
+        while not send.done() and time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.02)
+        gh = send.result() if send.done() else None
+        if gh is None or not gh.accepted:
+            return fallback
+        res = gh.get_result_async()
+        while not res.done() and time.monotonic() < end:
+            rclpy.spin_once(self.node, timeout_sec=0.02)
+        if not res.done() or res.result() is None:
+            return fallback
+        pts = [(p.pose.position.x, p.pose.position.y) for p in res.result().result.path.poses]
+        if len(pts) < 2:
+            return fallback
+        lx, ly = pts[-1]
+        for px, py in reversed(pts[:-1]):
+            if math.hypot(lx - px, ly - py) >= 0.3:
+                return math.atan2(ly - py, lx - px)
+        px, py = pts[0]
+        return math.atan2(ly - py, lx - px) if (lx, ly) != (px, py) else fallback
 
     def _cancel_goal(self) -> None:
         if self.goal_handle is not None and self.result_future is not None \
@@ -222,16 +257,21 @@ class ResidualNavEnv(gym.Env):
             'mode': self.rng.choice(['bounce', 'patrol']),
             'robot_x': sx, 'robot_y': sy,
         }
-        self.node.rand_pub.publish(String(data=json.dumps(cfg)))
+        # park every cylinder while the robot is moved and re-localised (that takes a few s of sim
+        # time; moving cylinders could otherwise drive into the new start), then lay out the new
+        # obstacles, which are placed >= 0.70 m from the start
+        self.node.rand_pub.publish(String(data=json.dumps(dict(cfg, num_obstacles=0))))
         self._spin(0.2)
         self.node.reset_sim_robot(sx, sy, syaw)
+        self.node.rand_pub.publish(String(data=json.dumps(cfg)))
+        self._spin(0.3)
 
         goal = NavigateToPose.Goal()
         pose = PoseStamped()
         pose.header.frame_id = 'map'
         pose.header.stamp = self.node.get_clock().now().to_msg()
         pose.pose.position.x, pose.pose.position.y = gx, gy
-        gyaw = math.atan2(gy - sy, gx - sx)
+        gyaw = self._approach_yaw(pose, fallback=math.atan2(gy - sy, gx - sx))
         _, _, qz, qw = yaw_to_quaternion(gyaw)
         pose.pose.orientation.z, pose.pose.orientation.w = qz, qw
         goal.pose = pose
