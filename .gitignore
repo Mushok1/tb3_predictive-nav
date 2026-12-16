@@ -32,3 +32,4 @@ results/rl/*/*.log
 # tuning: keep params/episodes/study, not sim logs
 results/tune/**/sim.log
 results/tune/**/worker*.log
+results/tune/**/*_sim.log
