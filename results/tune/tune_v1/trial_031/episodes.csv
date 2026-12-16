@@ -1,0 +1,6 @@
+seed,outcome,elapsed,min_clearance,obstacles,mode,max_speed
+300000,success,9.3,0.203,4,bounce,0.13
+300001,success,12.9,0.208,2,bounce,0.11
+300002,success,12.3,0.269,1,bounce,0.17
+300003,success,32.0,0.14,5,patrol,0.16
+300004,success,10.2,0.229,2,bounce,0.21

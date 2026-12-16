@@ -165,3 +165,26 @@ Do not run the main / test3 benchmark suites at the same time (their cleanup kil
 All training/eval sims run in isolated local-only ROS domains (88/89) and cannot reach the real robot.
 Dependencies (installed with `pip3 install --user`): torch 2.5.1 (CPU), stable-baselines3 2.4.1,
 gymnasium 1.0.0, numpy pinned at 1.26.4.
+
+## Option 1: automatic tuning of MPPI + prediction + safety filter (`scripts/tune_nav.py`)
+Chosen 15 Dec 2026 instead of more RL. Optuna TPE over 9 parameters (MPPI CostCritic / PathFollow /
+PreferForward weights, temperature, local inflation radius + cost scaling, predictor cost_far and
+horizon, safety-filter dyn_safe_dist). Each trial = 30 randomized episodes (seeds 300000-300029, the
+fixed RL environment, zero residual), score = success - 2 x collision. Two workers in parallel
+(domains 90/91), study in `results/tune/tune_v1/study.db` (resumable).
+
+Interim (30 trials; laptop shut down 15 Dec ~17:27, resumed 16 Dec 07:30 for 10 more trials):
+
+| trial | score | success | collision | timeout |
+|---|---|---|---|---|
+| 0 = current config | 0.77 | 83% | 3% | 13% |
+| 23 (best) | 0.93 | 93% | 0% | 7% |
+| 18 | 0.90 | 90% | 0% | 10% |
+
+Best trials agree on: dyn_safe_dist ~0.20 (was 0.235), prediction horizon ~1.4-1.6 s (was 2.0),
+lower predictor cost_far ~65-100 (was 130), higher PathFollow (~15-18, was 12) and PreferForward
+(~5.5, was 3.5) weights, lower temperature (~0.15-0.25).
+7 trials failed (worker-0 sim did not come up, stale Fast DDS SHM locks; retried / skipped).
+Next: held-out validation (default + top 3, 60 episodes, seeds 400000+), chained automatically:
+`python3 scripts/tune_nav.py --study tune_v1 --validate 3 --episodes 60 --seed-offset 400000`.
+Not applied to the default config yet - needs the user's decision after validation.

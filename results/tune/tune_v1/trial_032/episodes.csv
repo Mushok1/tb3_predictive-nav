@@ -1,0 +1,2 @@
+seed,outcome,elapsed,min_clearance,obstacles,mode,max_speed
+300000,success,10.6,0.177,4,bounce,0.13
