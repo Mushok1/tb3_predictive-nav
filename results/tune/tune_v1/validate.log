@@ -1,0 +1,6 @@
+[I 2026-12-16 08:42:25,329] Using an existing study with `study_name='tune_v1'` instead of creating a new one.
+[validate] default    success 46.7% collision 25.0% timeout 28.3% t=22.1s score -0.033
+[WARN] [1797394815.057929460] [rcl.logging_rosout]: Publisher already registered for provided node name. If this is due to multiple nodes with the same name then all logs for that logger name will go out over the existing publisher. As soon as any node with that name is destructed it will unregister the publisher, preventing any further logs for that name from being published on the rosout topic.
+[validate] trial23    success 96.7% collision 0.0% timeout 3.3% t=18.1s score 0.967
+[validate] trial41    success 85.0% collision 6.7% timeout 8.3% t=17.4s score 0.717
+[validate] trial18    success 88.3% collision 3.3% timeout 8.3% t=19.9s score 0.817

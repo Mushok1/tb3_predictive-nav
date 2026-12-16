@@ -188,3 +188,32 @@ lower predictor cost_far ~65-100 (was 130), higher PathFollow (~15-18, was 12) a
 Next: held-out validation (default + top 3, 60 episodes, seeds 400000+), chained automatically:
 `python3 scripts/tune_nav.py --study tune_v1 --validate 3 --episodes 60 --seed-offset 400000`.
 Not applied to the default config yet - needs the user's decision after validation.
+
+### Final result (16 Dec 2026)
+Search finished: 33 trials complete, 9 failed (sim did not start; no effect on scored trials).
+Top 5 on the tuning seeds: #23 0.93, #41 0.93, #18 0.90, #39 0.90, #34 0.87.
+
+Held-out validation: 60 new episodes (seeds 400000-400059), same seeds for every candidate
+(`results/tune/tune_v1/validate_400000.csv`):
+
+| config | success | collision | timeout | mean time (success) | score |
+|---|---|---|---|---|---|
+| current default | 46.7% | 25.0% | 28.3% | 22.1 s | -0.03 |
+| current default (re-run) | 48.3% | 20.0% | 31.7% | 21.9 s | 0.08 |
+| **trial 23** | **96.7%** | **0.0%** | **3.3%** | **18.1 s** | **0.97** |
+| trial 18 | 88.3% | 3.3% | 8.3% | 19.9 s | 0.82 |
+| trial 41 | 85.0% | 6.7% | 8.3% | 17.4 s | 0.72 |
+
+- The default was re-run because its score was far below earlier tests (75-83%); the re-run confirmed it.
+  The overall rates are stable, but single episodes are not deterministic: only 27/60 had the same outcome in both runs.
+- Trial 23 succeeded on all 30 episodes the default failed (first run) and failed none that the default passed.
+
+**Recommended config = trial 23** (vs default):
+cost_critic_w 2.105 (2.5), path_follow_w 17.71 (12), prefer_fwd_w 5.49 (3.5), temperature 0.156 (0.3),
+inflation_radius 0.212 (0.24), cost_scaling_factor 12.57 (10), predictor cost_far 77.3 (130),
+dyn_safe_dist 0.199 (0.235), horizon_sec 1.38 (2.0). Params file:
+`results/tune/tune_v1/trial_023/params.yaml`.
+
+Not applied yet; the user decides. Suggested next steps: (1) apply to `config/nav2_mppi_pred.yaml` on
+test2, (2) 4-scenario benchmark (`run_week7_sim_suite.py`) vs the 600-run table, (3) port to the real
+config (keep real speed limits) and test on the robot with the user present.
