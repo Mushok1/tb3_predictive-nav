@@ -117,6 +117,66 @@ def evaluate(values: dict, trial_dir: Path, domain: int, seeds) -> dict:
                 score=out.count('success') / n - 2.0 * out.count('collision') / n)
 
 
+# --bench mode: score with the main-branch goal evaluator (fixed goal list, chained goals, collision
+# abort, sim reset after failures) in benchmark-style arenas.  Obstacle seeds differ from the
+# week-7 benchmark (202/303/404) and the GUI test (505) so those stay held out.
+BENCH_SCENARIOS = {
+    'dense_bounce': dict(scenario='both', num_obstacles='5', mode='bounce', min_speed='0.08', max_speed='0.20'),
+    'static_patrol': dict(scenario='both', num_obstacles='3', mode='patrol', min_speed='0.05', max_speed='0.20'),
+}
+
+
+def _launch_bench_sim(domain: int, sc: dict, seed: int, extra: list, log_path: Path):
+    import subprocess
+    env = dict(os.environ, ROS_DOMAIN_ID=str(domain), ROS_LOCALHOST_ONLY='1',
+               GAZEBO_MASTER_URI=f'http://localhost:{11345 + domain}')
+    env.pop('FASTRTPS_DEFAULT_PROFILES_FILE', None)
+    cmd = (['ros2', 'launch', 'tb3_predictive_nav', 'week6_pred.launch.py', 'gui:=false', 'rviz:=false',
+            f'seed:={seed}'] + [f'{k}:={v}' for k, v in sc.items()] + list(extra))
+    return subprocess.Popen(cmd, env=env, stdout=log_path.open('w'), stderr=subprocess.STDOUT,
+                            preexec_fn=os.setsid)
+
+
+def evaluate_bench(values: dict, trial_dir: Path, domain: int, seeds, goals: int) -> dict:
+    """Run the goal evaluator for every (scenario, seed); raises if a sim does not come up."""
+    import subprocess
+    trial_dir.mkdir(parents=True, exist_ok=True)
+    extra = write_params(values, trial_dir / 'params.yaml')
+    rows = []
+    for name, sc in BENCH_SCENARIOS.items():
+        for seed in seeds:
+            tag = f'{name}_s{seed}'
+            out_csv = trial_dir / f'{tag}.csv'
+            log = trial_dir / f'{tag}_sim.log'
+            sim = _launch_bench_sim(domain, sc, seed, extra, log)
+            try:
+                t0 = time.time()
+                while log.read_text(errors='ignore').count('Managed nodes are active') < 2:
+                    if time.time() - t0 > 180 or sim.poll() is not None:
+                        raise RuntimeError(f'{tag}: sim stack not ready')
+                    time.sleep(2)
+                time.sleep(5)
+                env = dict(os.environ, ROS_DOMAIN_ID=str(domain), ROS_LOCALHOST_ONLY='1')
+                subprocess.run(['ros2', 'run', 'tb3_predictive_nav', 'goal_evaluator', '--num-trials',
+                                str(goals), '--timeout', '60', '--out', str(out_csv),
+                                '--ros-args', '-p', 'use_sim_time:=true'],
+                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=goals * 90)
+            finally:
+                kill_sim(sim)
+                time.sleep(3)
+            got = list(csv.DictReader(out_csv.open())) if out_csv.exists() else []
+            got = [r for r in got if r.get('nav2_status') != 'REJECTED']
+            if len(got) < goals * 0.8:
+                raise RuntimeError(f'{tag}: only {len(got)}/{goals} valid goals')
+            rows += got
+    n = len(rows)
+    succ = [r for r in rows if r['success'] == 'True']
+    coll = sum(r['collision'] == 'True' for r in rows)
+    return dict(n=n, success=len(succ) / n, collision=coll / n, timeout=(n - len(succ) - coll) / n,
+                mean_time=float(np.mean([float(r['elapsed_sec']) for r in succ])) if succ else float('nan'),
+                score=len(succ) / n - 2.0 * coll / n)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument('--study', default='tune_v1')
@@ -126,6 +186,13 @@ def main() -> None:
     ap.add_argument('--seed-offset', type=int, default=300_000)
     ap.add_argument('--validate', type=int, default=0,
                     help='instead of tuning: re-evaluate the default + the N best trials')
+    ap.add_argument('--bench', action='store_true',
+                    help='score with the goal evaluator in benchmark-style arenas (BENCH_SCENARIOS)')
+    ap.add_argument('--goals', type=int, default=20, help='--bench: goals per (scenario, seed)')
+    ap.add_argument('--bench-seeds', type=int, nargs='+', default=[1001],
+                    help='--bench: obstacle seeds (tuning: 1001; held-out: e.g. 202 303 404 505)')
+    ap.add_argument('--warm-start', default='',
+                    help='study name whose top 4 trials are enqueued first (with the default)')
     args = ap.parse_args()
 
     domain = 90 + args.worker
@@ -142,21 +209,30 @@ def main() -> None:
                                 load_if_exists=True,
                                 sampler=optuna.samplers.TPESampler(seed=args.worker, n_startup_trials=8,
                                                                    multivariate=True))
-    seeds = list(range(args.seed_offset, args.seed_offset + args.episodes))
+    if args.bench:
+        def run_eval(vals, d):
+            return evaluate_bench(vals, d, domain, args.bench_seeds, args.goals)
+        vtag = 'bench_' + '_'.join(map(str, args.bench_seeds))
+    else:
+        seeds = list(range(args.seed_offset, args.seed_offset + args.episodes))
+
+        def run_eval(vals, d):
+            return evaluate(vals, d, domain, seeds)
+        vtag = str(args.seed_offset)
     defaults = {k: v[3] for k, v in SPACE.items()}
 
     if args.validate:
         done = [t for t in study.trials if t.state == optuna.trial.TrialState.COMPLETE]
         best = sorted(done, key=lambda t: t.value, reverse=True)[:args.validate]
         cands = [('default', defaults)] + [(f'trial{t.number}', t.params) for t in best]
-        vfile = out_dir / f'validate_{args.seed_offset}.csv'
+        vfile = out_dir / f'validate_{vtag}.csv'
         new = not vfile.exists()
         with vfile.open('a', newline='') as f:
             w = csv.writer(f)
             if new:
                 w.writerow(['candidate', 'n', 'success', 'collision', 'timeout', 'mean_time', 'score', 'params'])
             for name, vals in cands:
-                s = evaluate(vals, out_dir / f'validate_{args.seed_offset}' / name, domain, seeds)
+                s = run_eval(vals, out_dir / f'validate_{vtag}' / name)
                 w.writerow([name, s['n'], s['success'], s['collision'], s['timeout'],
                             round(s['mean_time'], 1), round(s['score'], 3), vals])
                 f.flush()
@@ -166,13 +242,18 @@ def main() -> None:
 
     if args.worker == 0 and not study.trials:
         study.enqueue_trial(defaults)  # trial 0 = current configuration (reference)
+        if args.warm_start:
+            prev = optuna.load_study(study_name=args.warm_start, storage=f'sqlite:///{out_dir.parent / args.warm_start / "study.db"}')
+            done = [t for t in prev.trials if t.state == optuna.trial.TrialState.COMPLETE]
+            for t in sorted(done, key=lambda t: t.value, reverse=True)[:4]:
+                study.enqueue_trial(t.params)
 
     def objective(trial):
         vals = {k: trial.suggest_float(k, lo, hi) for k, (_, lo, hi, _) in SPACE.items()}
         trial_dir = out_dir / f'trial_{trial.number:03d}'
         for attempt in range(2):
             try:
-                s = evaluate(vals, trial_dir, domain, seeds)
+                s = run_eval(vals, trial_dir)
                 break
             except Exception as exc:  # noqa: BLE001  - sim crash: retry once with a fresh sim
                 print(f'[tune w{args.worker}] trial {trial.number} attempt {attempt}: {exc!r}', flush=True)

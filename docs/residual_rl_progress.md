@@ -217,3 +217,24 @@ dyn_safe_dist 0.199 (0.235), horizon_sec 1.38 (2.0). Params file:
 Not applied yet; the user decides. Suggested next steps: (1) apply to `config/nav2_mppi_pred.yaml` on
 test2, (2) 4-scenario benchmark (`run_week7_sim_suite.py`) vs the 600-run table, (3) port to the real
 config (keep real speed limits) and test on the robot with the user present.
+
+## GUI test with the main-branch goal evaluator (16 Dec 2026) -> re-tuning (`tune_v2`)
+Harder arena: static obstacles plus 5 cylinders bouncing at 0.08-0.20 m/s (seed 505), 20 goals from
+`config/week2_sim_goals.yaml` (`results/gui_tests/`):
+
+| config | success | collisions | timeout | mean time |
+|---|---|---|---|---|
+| default | 15/20 | 4 | 1 | 22.9 s |
+| trial 23 | 14/20 | 6 | 0 | 16.6 s |
+
+Trial 23 is faster but not safer here. The tuning episodes already had static obstacles and
+bouncing cylinders (trial 23 went 25/25 on the bounce episodes in validation), so the gap comes
+from the episode protocol. The goal evaluator chains fixed goals with set headings, near walls and
+obstacles, and the robot starts where the last goal ended while the cylinders keep moving.
+
+`tune_v2` therefore scores each candidate directly with the goal evaluator (`tune_nav.py --bench`):
+2 arenas (`dense_bounce`: 5 bouncing cylinders; `static_patrol`: static obstacles plus 3 patrolling
+cylinders) x 20 goals, obstacle seed 1001. Score = success - 2 x collision over the 40 goals.
+Warm start: the default plus the 4 best tune_v1 trials. 2 workers x 15 trials, then held-out
+validation of the default plus the top 3 on seeds 303 and 505 (80 goals each).
+Chain script: `results/tune/tune_v2/run_chain.sh`.
