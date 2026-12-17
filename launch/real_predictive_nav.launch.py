@@ -82,6 +82,7 @@ def generate_launch_description():
         parameters=[{
             'use_sim_time': False,
             'horizon_sec': ParameterValue(horizon_sec, value_type=float),
+            'cost_far': ParameterValue(LaunchConfiguration('pred_cost_far'), value_type=float),
         }],
     )
 
@@ -99,7 +100,7 @@ def generate_launch_description():
                 'max_vel_x': 0.18,
                 'min_vel_x': -0.16,
                 'max_vel_theta': 1.6,
-                'dyn_safe_dist': 0.26,
+                'dyn_safe_dist': ParameterValue(LaunchConfiguration('dyn_safe_dist'), value_type=float),
                 'stat_safe_dist': 0.19,
             }],
             remappings=[] if residual_mode == 'none' else [('/cmd_vel_raw', '/cmd_vel_residual')],
@@ -131,6 +132,10 @@ def generate_launch_description():
         DeclareLaunchArgument('map', default_value=default_map),
         DeclareLaunchArgument('params_file', default_value=default_params),
         DeclareLaunchArgument('horizon_sec', default_value='2.0'),
+        DeclareLaunchArgument('pred_cost_far', default_value='130.0',
+                              description='obstacle_predictor cost_far (tuned sim trial 23: 77)'),
+        DeclareLaunchArgument('dyn_safe_dist', default_value='0.26',
+                              description='safety filter distance to moving obstacles [m] (real default 0.26)'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('slam', default_value='false',
                               description='true = no preloaded map, live Cartographer SLAM'),
