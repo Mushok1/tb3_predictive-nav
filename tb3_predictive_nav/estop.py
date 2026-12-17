@@ -32,6 +32,7 @@ class EStop(Node):
         self.release_button = self.declare_parameter('release_button', 7).value  # START
         self.joy_timeout = self.declare_parameter('joy_timeout', 0.5).value
         self.cmd_vel_topic = self.declare_parameter('cmd_vel', '/cmd_vel').value
+        self.release_hint = 'START'
 
         self.latched = False
         self.last_joy = None
@@ -81,7 +82,7 @@ class EStop(Node):
     # ---------------------------------------------------------------- actions
     def _latch(self, reason: str) -> None:
         if not self.latched:
-            self.get_logger().error(f'*** E-STOP LATCHED: {reason}. Press START to release. ***')
+            self.get_logger().error(f'*** E-STOP LATCHED: {reason}. Press {self.release_hint} to release. ***')
         self.latched = True
         self._cancel_all()
         self._send_zero()

@@ -88,6 +88,11 @@ install(PROGRAMS
   RENAME estop
 )
 install(PROGRAMS
+  tb3_predictive_nav/keyboard_estop.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME keyboard_estop
+)
+install(PROGRAMS
   tb3_predictive_nav/carto_map_publisher.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME carto_map_publisher
