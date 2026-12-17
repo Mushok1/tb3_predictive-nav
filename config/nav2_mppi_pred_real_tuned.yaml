@@ -110,7 +110,7 @@ bt_navigator_navigate_to_pose_rclcpp_node:
 controller_server:
   ros__parameters:
     use_sim_time: false
-    controller_frequency: 20.0
+    controller_frequency: 30.0
     min_x_velocity_threshold: 0.001
     min_y_velocity_threshold: 0.5
     min_theta_velocity_threshold: 0.001
@@ -131,8 +131,8 @@ controller_server:
       yaw_goal_tolerance: 0.5
     FollowPath:
       plugin: nav2_mppi_controller::MPPIController
-      time_steps: 40
-      model_dt: 0.05
+      time_steps: 59
+      model_dt: 0.034
       batch_size: 800
       vx_std: 0.1
       vy_std: 0.0
@@ -363,7 +363,7 @@ waypoint_follower:
 velocity_smoother:
   ros__parameters:
     use_sim_time: false
-    smoothing_frequency: 20.0
+    smoothing_frequency: 30.0
     scale_velocities: false
     feedback: OPEN_LOOP
     max_velocity:

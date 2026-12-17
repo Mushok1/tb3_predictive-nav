@@ -103,6 +103,7 @@ def generate_launch_description():
                 'dyn_safe_dist': ParameterValue(LaunchConfiguration('dyn_safe_dist'), value_type=float),
                 'stat_safe_dist': ParameterValue(LaunchConfiguration('stat_safe_dist'), value_type=float),
                 'stat_hard_dist': ParameterValue(LaunchConfiguration('stat_hard_dist'), value_type=float),
+                'rate_hz': ParameterValue(LaunchConfiguration('filter_rate_hz'), value_type=float),
             }],
             remappings=[] if residual_mode == 'none' else [('/cmd_vel_raw', '/cmd_vel_residual')],
         )]
@@ -141,6 +142,8 @@ def generate_launch_description():
                               description='safety filter: min distance robot centre -> moving obstacle surface [m]'),
         DeclareLaunchArgument('stat_safe_dist', default_value='0.16',
                               description='safety filter: min distance robot centre -> static LiDAR point [m]'),
+        DeclareLaunchArgument('filter_rate_hz', default_value='30.0',
+                              description='safety filter loop rate [Hz] (17 Dec 2026: 20 -> 30, matches controller)'),
         DeclareLaunchArgument('stat_hard_dist', default_value='0.13',
                               description='safety filter: hard static limit in an emergency pinch [m]'),
         DeclareLaunchArgument('rviz', default_value='true'),
