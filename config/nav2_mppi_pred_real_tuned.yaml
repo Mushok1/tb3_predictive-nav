@@ -1,7 +1,8 @@
 # REAL robot + tuned sim trial 23 (tune_v1, 16 Dec 2026). Derived from nav2_mppi_pred_real.yaml.
 # Changed: CostCritic 2.8->2.358 (same ratio as sim), PathFollow 12->17.71, PreferForward 3.5->5.49,
-# temperature 0.3->0.156, local cost_scaling 10->12.57. Kept real: speed limits, inflation 0.25.
-# Use with real_predictive_nav.launch.py horizon_sec:=1.38 pred_cost_far:=77 (dyn_safe_dist stays 0.26).
+# temperature 0.3->0.156, local cost_scaling 10->12.57. Kept real: speed limits.
+# 17 Dec 2026 (both real configs): margins reduced - inflation 0.25->0.18, predicted padding 0.12->0.06, skirt ->0.05.
+# Use with real_predictive_nav.launch.py horizon_sec:=1.38 pred_cost_far:=77 (safety-filter margins: launch defaults).
 amcl:
   ros__parameters:
     use_sim_time: false
@@ -244,14 +245,14 @@ local_costmap:
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
         cost_scaling_factor: 12.57
-        inflation_radius: 0.25
+        inflation_radius: 0.18
       predicted_layer:
         plugin: tb3_predictive_nav::PredictedObstaclesLayer
         enabled: true
         topic: /predicted_obstacles/points
         point_expiry_sec: 0.5
-        extra_padding_m: 0.12
-        skirt_width_m: 0.08
+        extra_padding_m: 0.06
+        skirt_width_m: 0.05
         robot_clear_radius_m: 0.15
       always_send_full_costmap: true
 global_costmap:
@@ -274,14 +275,14 @@ global_costmap:
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
         cost_scaling_factor: 10.0
-        inflation_radius: 0.25
+        inflation_radius: 0.18
       predicted_layer:
         plugin: tb3_predictive_nav::PredictedObstaclesLayer
         enabled: true
         topic: /predicted_obstacles/points
         point_expiry_sec: 0.5
-        extra_padding_m: 0.12
-        skirt_width_m: 0.06
+        extra_padding_m: 0.06
+        skirt_width_m: 0.05
         robot_clear_radius_m: 0.18
         max_cost: 253
       always_send_full_costmap: true

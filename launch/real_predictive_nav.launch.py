@@ -101,7 +101,8 @@ def generate_launch_description():
                 'min_vel_x': -0.16,
                 'max_vel_theta': 1.6,
                 'dyn_safe_dist': ParameterValue(LaunchConfiguration('dyn_safe_dist'), value_type=float),
-                'stat_safe_dist': 0.19,
+                'stat_safe_dist': ParameterValue(LaunchConfiguration('stat_safe_dist'), value_type=float),
+                'stat_hard_dist': ParameterValue(LaunchConfiguration('stat_hard_dist'), value_type=float),
             }],
             remappings=[] if residual_mode == 'none' else [('/cmd_vel_raw', '/cmd_vel_residual')],
         )]
@@ -134,8 +135,14 @@ def generate_launch_description():
         DeclareLaunchArgument('horizon_sec', default_value='2.0'),
         DeclareLaunchArgument('pred_cost_far', default_value='130.0',
                               description='obstacle_predictor cost_far (tuned sim trial 23: 77)'),
-        DeclareLaunchArgument('dyn_safe_dist', default_value='0.26',
-                              description='safety filter distance to moving obstacles [m] (real default 0.26)'),
+        # Safety-filter margins, measured from the robot CENTRE (Burger radius ~0.11 m).
+        # 17 Dec 2026: reduced on the user's request (were 0.26 / 0.19 / 0.15).
+        DeclareLaunchArgument('dyn_safe_dist', default_value='0.20',
+                              description='safety filter: min distance robot centre -> moving obstacle surface [m]'),
+        DeclareLaunchArgument('stat_safe_dist', default_value='0.16',
+                              description='safety filter: min distance robot centre -> static LiDAR point [m]'),
+        DeclareLaunchArgument('stat_hard_dist', default_value='0.13',
+                              description='safety filter: hard static limit in an emergency pinch [m]'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('slam', default_value='false',
                               description='true = no preloaded map, live Cartographer SLAM'),

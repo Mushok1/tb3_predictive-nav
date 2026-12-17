@@ -247,14 +247,14 @@ local_costmap:
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 10.0
-        inflation_radius: 0.25
+        inflation_radius: 0.18
       predicted_layer:
         plugin: "tb3_predictive_nav::PredictedObstaclesLayer"
         enabled: True
         topic: "/predicted_obstacles/points"
         point_expiry_sec: 0.5
-        extra_padding_m: 0.12
-        skirt_width_m: 0.08
+        extra_padding_m: 0.06
+        skirt_width_m: 0.05
         robot_clear_radius_m: 0.15
       always_send_full_costmap: True
 
@@ -276,14 +276,14 @@ global_costmap:
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 10.0
-        inflation_radius: 0.25
+        inflation_radius: 0.18
       predicted_layer:
         plugin: "tb3_predictive_nav::PredictedObstaclesLayer"
         enabled: True
         topic: "/predicted_obstacles/points"
         point_expiry_sec: 0.5
-        extra_padding_m: 0.12
-        skirt_width_m: 0.06
+        extra_padding_m: 0.06
+        skirt_width_m: 0.05
         robot_clear_radius_m: 0.18
         max_cost: 253
       always_send_full_costmap: True
