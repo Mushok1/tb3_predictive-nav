@@ -19,7 +19,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 
 
 def generate_launch_description():
-    carto_cfg = os.path.join(get_package_share_directory('turtlebot3_cartographer'), 'config')
+    carto_cfg = os.path.join(get_package_share_directory('tb3_predictive_nav'), 'config')
     use_sim_time = ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool)
 
     cartographer = Node(
@@ -29,7 +29,7 @@ def generate_launch_description():
         output='screen',
         parameters=[{'use_sim_time': use_sim_time}],
         arguments=['-configuration_directory', carto_cfg,
-                   '-configuration_basename', 'turtlebot3_lds_2d.lua'],
+                   '-configuration_basename', 'tb3_slam_dynamic.lua'],
     )
 
     map_publisher = Node(
