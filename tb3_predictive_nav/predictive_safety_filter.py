@@ -304,7 +304,7 @@ class PredictiveSafetyFilterNode(Node):
                 self.cmd_pub.publish(Twist())
                 return
 
-        v_out, w_out, _ = select_safe_velocity(
+        v_out, w_out, intervened = select_safe_velocity(
             v_nav=self._v_nav,
             w_nav=self._w_nav,
             rx=self._rx,
@@ -325,6 +325,25 @@ class PredictiveSafetyFilterNode(Node):
         out.linear.x = v_out
         out.angular.z = w_out
         self.cmd_pub.publish(out)
+        self._log_stats(intervened, v_out)
+
+    def _log_stats(self, intervened: bool, v_out: float) -> None:
+        """Diagnostics: every 2 s log how often / how hard the filter overrode Nav2 (only if it did)."""
+        st = self.__dict__.setdefault('_st', {'n': 0, 'hit': 0, 'dv': 0.0, 'stop': 0, 't0': time.monotonic()})
+        st['n'] += 1
+        if intervened:
+            st['hit'] += 1
+            st['dv'] += max(0.0, self._v_nav - v_out)
+            if abs(v_out) < 0.01 and abs(self._v_nav) >= 0.03:
+                st['stop'] += 1
+        now = time.monotonic()
+        if now - st['t0'] >= 2.0:
+            if st['hit']:
+                self.get_logger().warn(
+                    f"[filter] overrode Nav2 in {st['hit']}/{st['n']} ticks ({100.0 * st['hit'] / st['n']:.0f}%), "
+                    f"mean speed cut {st['dv'] / st['hit']:.3f} m/s, full stops {st['stop']} | "
+                    f"tracks {len(self._tracks)} | rate {st['n'] / (now - st['t0']):.1f} Hz")
+            st.update(n=0, hit=0, dv=0.0, stop=0, t0=now)
 
 
 def main(args=None) -> None:
