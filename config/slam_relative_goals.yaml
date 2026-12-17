@@ -1,0 +1,10 @@
+# Goals for live-SLAM runs (slam:=true, no preloaded map).
+# With Cartographer the map frame starts at the robot's start pose, so these are RELATIVE TO WHERE
+# THE ROBOT STARTS: x = forward, y = left (metres); yaw = heading of the leg arriving at the goal.
+# Needs a clear area of ~1.5 m ahead and ~0.8 m to the left of the start pose.
+# The moving obstacle (a person / pushed box) crosses the robot's path at about x = 0.6 m.
+goals:
+  - {x: 1.20, y: 0.00, yaw:  0.00}   # straight ahead
+  - {x: 0.00, y: 0.00, yaw:  3.14}   # back to start
+  - {x: 1.00, y: 0.50, yaw:  0.46}   # ahead-left (diagonal leg)
+  - {x: 0.00, y: 0.00, yaw: -2.68}   # back to start
