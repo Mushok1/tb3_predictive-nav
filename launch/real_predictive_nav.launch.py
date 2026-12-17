@@ -137,14 +137,14 @@ def generate_launch_description():
         DeclareLaunchArgument('pred_cost_far', default_value='130.0',
                               description='obstacle_predictor cost_far (tuned sim trial 23: 77)'),
         # Safety-filter margins, measured from the robot CENTRE (Burger radius ~0.11 m).
-        # 17 Dec 2026: reduced on the user's request (were 0.26 / 0.19 / 0.15).
-        DeclareLaunchArgument('dyn_safe_dist', default_value='0.20',
+        # 17 Dec 2026: reduced on the user's request (were 0.26 / 0.19 / 0.15, then 0.20 / 0.16 / 0.13). LiDAR min range is 0.12 m: do not go below it.
+        DeclareLaunchArgument('dyn_safe_dist', default_value='0.16',
                               description='safety filter: min distance robot centre -> moving obstacle surface [m]'),
-        DeclareLaunchArgument('stat_safe_dist', default_value='0.16',
+        DeclareLaunchArgument('stat_safe_dist', default_value='0.14',
                               description='safety filter: min distance robot centre -> static LiDAR point [m]'),
         DeclareLaunchArgument('filter_rate_hz', default_value='30.0',
                               description='safety filter loop rate [Hz] (17 Dec 2026: 20 -> 30, matches controller)'),
-        DeclareLaunchArgument('stat_hard_dist', default_value='0.13',
+        DeclareLaunchArgument('stat_hard_dist', default_value='0.12',
                               description='safety filter: hard static limit in an emergency pinch [m]'),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('slam', default_value='false',

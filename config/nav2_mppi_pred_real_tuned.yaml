@@ -1,7 +1,8 @@
 # REAL robot + tuned sim trial 23 (tune_v1, 16 Dec 2026). Derived from nav2_mppi_pred_real.yaml.
 # Changed: CostCritic 2.8->2.358 (same ratio as sim), PathFollow 12->17.71, PreferForward 3.5->5.49,
 # temperature 0.3->0.156, local cost_scaling 10->12.57. Kept real: speed limits.
-# 17 Dec 2026 (both real configs): margins reduced - inflation 0.25->0.18, predicted padding 0.12->0.06, skirt ->0.05.
+# 17 Dec 2026 (both real configs): margins reduced twice - robot_radius 0.12->0.105 (Burger), inflation 0.25->0.14,
+# predicted padding 0.12->0.03, skirt ->0.04, robot_clear_radius ->0.13.
 # Use with real_predictive_nav.launch.py horizon_sec:=1.38 pred_cost_far:=77 (safety-filter margins: launch defaults).
 amcl:
   ros__parameters:
@@ -222,7 +223,7 @@ local_costmap:
       width: 3
       height: 3
       resolution: 0.05
-      robot_radius: 0.12
+      robot_radius: 0.105
       plugins:
       - obstacle_layer
       - inflation_layer
@@ -245,15 +246,15 @@ local_costmap:
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
         cost_scaling_factor: 12.57
-        inflation_radius: 0.18
+        inflation_radius: 0.14
       predicted_layer:
         plugin: tb3_predictive_nav::PredictedObstaclesLayer
         enabled: true
         topic: /predicted_obstacles/points
         point_expiry_sec: 0.5
-        extra_padding_m: 0.06
-        skirt_width_m: 0.05
-        robot_clear_radius_m: 0.15
+        extra_padding_m: 0.03
+        skirt_width_m: 0.04
+        robot_clear_radius_m: 0.13
       always_send_full_costmap: true
 global_costmap:
   global_costmap:
@@ -263,7 +264,7 @@ global_costmap:
       global_frame: map
       robot_base_frame: base_link
       use_sim_time: false
-      robot_radius: 0.12
+      robot_radius: 0.105
       resolution: 0.05
       track_unknown_space: true
       plugins:
@@ -275,15 +276,15 @@ global_costmap:
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
         cost_scaling_factor: 10.0
-        inflation_radius: 0.18
+        inflation_radius: 0.14
       predicted_layer:
         plugin: tb3_predictive_nav::PredictedObstaclesLayer
         enabled: true
         topic: /predicted_obstacles/points
         point_expiry_sec: 0.5
-        extra_padding_m: 0.06
-        skirt_width_m: 0.05
-        robot_clear_radius_m: 0.18
+        extra_padding_m: 0.03
+        skirt_width_m: 0.04
+        robot_clear_radius_m: 0.13
         max_cost: 253
       always_send_full_costmap: true
 map_server:
