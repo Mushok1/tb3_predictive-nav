@@ -238,3 +238,25 @@ cylinders) x 20 goals, obstacle seed 1001. Score = success - 2 x collision over 
 Warm start: the default plus the 4 best tune_v1 trials. 2 workers x 15 trials, then held-out
 validation of the default plus the top 3 on seeds 303 and 505 (80 goals each).
 Chain script: `results/tune/tune_v2/run_chain.sh`.
+
+### tune_v2 result (17 Dec 2026): no candidate beats the default
+30 trials complete, 2 failed (interrupted by a laptop shutdown, re-queued). Score on the tuning seed
+(1001, 40 goals): best #20 0.60, #1 (= tune_v1 #23) 0.50, #15 0.50; default 0.325; median 0.325.
+
+Held-out validation on seeds 303 and 505 (2 arenas x 2 seeds x 20 goals = 80 goals each,
+`validate_bench_303_505.csv`):
+
+| config | success | collision | timeout | mean time | score |
+|---|---|---|---|---|---|
+| **default** | 76.2% | **10.0%** | 13.8% | 18.8 s | **0.56** |
+| #15 | **78.8%** | 12.5% | 8.8% | 15.3 s | 0.54 |
+| #1 (tune_v1 #23) | 75.0% | 13.8% | 11.2% | **14.0 s** | 0.48 |
+| #20 (tuning best) | 75.0% | 16.2% | 8.8% | 16.5 s | 0.43 |
+
+Conclusion: in the goal-evaluator protocol the differences are within noise. 40 goals per trial gives
+roughly +/-0.2 score noise: the default moved from 0.33 (tuning seed) to 0.56 (held out), and the
+tuning best moved from 0.60 to 0.43. The tuned configs are 15-25% faster at the same success rate
+but have slightly more collisions. The remaining ~10-15% collisions are not fixable by these 9
+parameters. **Keep the default config.** Next ideas: analyse what the collisions are (robot moving
+vs. stopped and hit by a bouncing cylinder), and check whether the evaluator's 0.125 m LiDAR rule
+counts obstacles that hit a stationary robot.

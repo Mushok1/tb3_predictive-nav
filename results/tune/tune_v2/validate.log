@@ -1,0 +1,6 @@
+[I 2026-12-17 07:44:25,838] Using an existing study with `study_name='tune_v2'` instead of creating a new one.
+[validate] default    success 76.2% collision 10.0% timeout 13.8% t=18.8s score 0.562
+[validate] trial20    success 75.0% collision 16.2% timeout 8.8% t=16.5s score 0.425
+[validate] trial1     success 75.0% collision 13.8% timeout 11.2% t=14.0s score 0.475
+[validate] trial15    success 78.8% collision 12.5% timeout 8.8% t=15.3s score 0.537
+CHAIN_DONE
