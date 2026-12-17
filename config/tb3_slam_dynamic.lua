@@ -70,5 +70,9 @@ TRAJECTORY_BUILDER_2D.submaps.range_data_inserter.probability_grid_range_data_in
 TRAJECTORY_BUILDER_2D.motion_filter.max_angle_radians = math.rad(1.0)
 TRAJECTORY_BUILDER_2D.motion_filter.max_distance_meters = 0.05
 TRAJECTORY_BUILDER_2D.real_time_correlative_scan_matcher.angular_search_window = math.rad(10.)
+-- 3) Wait up to 1 s for odom TF at a scan's stamp (TB3 default 0.2 s). On 17 Dec Cartographer dropped
+--    hundreds of scans ("extrapolation into the future"), stopped updating map->odom, and Nav2/RViz
+--    lost the robot ("Could not find a connection between 'map' and 'base_link'").
+options.lookup_transform_timeout_sec = 1.0
 
 return options
