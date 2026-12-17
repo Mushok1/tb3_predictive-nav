@@ -57,6 +57,20 @@ def make_slam_params(src_path: str) -> str:
         if isinstance(planner.get(name), dict):
             planner[name]['allow_unknown'] = True
 
+    # Cartographer stamps map->odom with the (5 Hz) scan time and can lag 0.1-0.5 s under load.
+    # With the default 0.3 s, MPPI aborted goals with "Unable to transform robot pose into global
+    # plan's frame" (17 Dec 2026 real runs: up to 58/70 goals). Wait up to 1 s for the transform.
+    tf_tol = 1.0
+    try:
+        data['controller_server']['ros__parameters']['FollowPath']['transform_tolerance'] = tf_tol
+    except KeyError:
+        pass
+    for name in ('local_costmap', 'global_costmap'):
+        try:
+            data[name][name]['ros__parameters']['transform_tolerance'] = tf_tol
+        except KeyError:
+            pass
+
     out_dir = os.path.join(tempfile.gettempdir(), 'tb3_predictive_nav')
     os.makedirs(out_dir, exist_ok=True)
     base = os.path.splitext(os.path.basename(src_path))[0]
