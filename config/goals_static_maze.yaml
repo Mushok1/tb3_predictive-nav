@@ -1,0 +1,13 @@
+# 10 verified collision-free navigation goals across worlds/static_maze.world
+# Every goal has >= 0.34 m clearance from all static walls/boxes and is connected from spawn (-1.10, -1.10).
+goals:
+  - {x:  1.45, y: -1.45, yaw:  1.57}
+  - {x:  0.82, y: -0.05, yaw:  1.57}
+  - {x:  1.62, y:  1.55, yaw:  3.14}
+  - {x: -0.38, y:  1.45, yaw: -1.57}
+  - {x: -1.50, y:  1.55, yaw: -1.57}
+  - {x: -1.45, y:  0.20, yaw:  0.00}
+  - {x: -0.15, y: -0.40, yaw:  0.00}
+  - {x:  0.45, y: -0.95, yaw:  0.00}
+  - {x:  0.60, y:  1.15, yaw:  3.14}
+  - {x: -1.10, y: -1.10, yaw:  0.00}

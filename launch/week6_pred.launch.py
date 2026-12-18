@@ -18,6 +18,15 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from tb3_predictive_nav.paths import pkg_src_dir
+
+
+def _pkg_asset(pkg_share: str, *rel_parts: str) -> str:
+    installed = os.path.join(pkg_share, *rel_parts)
+    if os.path.exists(installed):
+        return installed
+    return str(pkg_src_dir().joinpath(*rel_parts))
+
 
 def _setup(context, *args, **kwargs):
     pkg_self = get_package_share_directory('tb3_predictive_nav')
@@ -37,12 +46,28 @@ def _setup(context, *args, **kwargs):
     residual_model = LaunchConfiguration('residual_model').perform(context)
 
     if scenario == 'moving':
-        world = os.path.join(pkg_self, 'worlds', 'arena_3x3_open.world')
-        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3_open.yaml')
+        world = _pkg_asset(pkg_self, 'worlds', 'arena_3x3_open.world')
+        map_yaml = _pkg_asset(pkg_self, 'maps', 'arena_3x3_open.yaml')
         include_fixed_boxes = False
+    elif scenario == 'static_maze':
+        world = _pkg_asset(pkg_self, 'worlds', 'static_maze.world')
+        map_yaml = _pkg_asset(pkg_self, 'maps', 'static_maze.yaml')
+        include_fixed_boxes = True
+        num_obstacles = 0
+        pool_size = 0
+        if params_file == os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml'):
+            params_file = _pkg_asset(pkg_self, 'config', 'nav2_mppi_static_tight.yaml')
+    elif scenario == 'maze_10x10':
+        world = _pkg_asset(pkg_self, 'worlds', 'maze_10x10.world')
+        map_yaml = _pkg_asset(pkg_self, 'maps', 'maze_10x10.yaml')
+        include_fixed_boxes = True
+        num_obstacles = 0
+        pool_size = 0
+        if params_file == os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml'):
+            params_file = _pkg_asset(pkg_self, 'config', 'nav2_mppi_maze_10x10.yaml')
     else:
-        world = os.path.join(pkg_self, 'worlds', 'arena_3x3.world')
-        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
+        world = _pkg_asset(pkg_self, 'worlds', 'arena_3x3.world')
+        map_yaml = _pkg_asset(pkg_self, 'maps', 'arena_3x3.yaml')
         include_fixed_boxes = True
         if scenario == 'fixed':
             num_obstacles = 0
@@ -107,7 +132,7 @@ def _setup(context, *args, **kwargs):
             executable='obstacle_detector',
             name='obstacle_detector',
             output='screen',
-            parameters=[{'use_sim_time': True}],
+            parameters=[params_file, {'use_sim_time': True}],
         ),
         Node(
             package='tb3_predictive_nav',
@@ -158,7 +183,7 @@ def generate_launch_description():
     default_params = os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml')
     return LaunchDescription([
         DeclareLaunchArgument('scenario', default_value='moving',
-                              description="'moving', 'both', or 'fixed'"),
+                              description="'moving', 'both', 'fixed', 'static_maze', or 'maze_10x10'"),
         DeclareLaunchArgument('num_obstacles', default_value='3'),
         DeclareLaunchArgument('seed', default_value='42'),
         DeclareLaunchArgument('mode', default_value='patrol'),

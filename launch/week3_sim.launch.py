@@ -15,6 +15,15 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+from tb3_predictive_nav.paths import pkg_src_dir
+
+
+def _pkg_asset(pkg_share: str, *rel_parts: str) -> str:
+    installed = os.path.join(pkg_share, *rel_parts)
+    if os.path.exists(installed):
+        return installed
+    return str(pkg_src_dir().joinpath(*rel_parts))
+
 
 def _launch_setup(context, *args, **kwargs):
     pkg_self = get_package_share_directory('tb3_predictive_nav')
@@ -30,13 +39,23 @@ def _launch_setup(context, *args, **kwargs):
     max_speed = float(LaunchConfiguration('max_speed').perform(context))
 
     if scenario == 'moving':
-        world = os.path.join(pkg_self, 'worlds', 'arena_3x3_open.world')
-        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3_open.yaml')
+        world = _pkg_asset(pkg_self, 'worlds', 'arena_3x3_open.world')
+        map_yaml = _pkg_asset(pkg_self, 'maps', 'arena_3x3_open.yaml')
         include_fixed_boxes = False
+    elif scenario == 'static_maze':
+        world = _pkg_asset(pkg_self, 'worlds', 'static_maze.world')
+        map_yaml = _pkg_asset(pkg_self, 'maps', 'static_maze.yaml')
+        include_fixed_boxes = True
+        num_obstacles = 0
+    elif scenario == 'maze_10x10':
+        world = _pkg_asset(pkg_self, 'worlds', 'maze_10x10.world')
+        map_yaml = _pkg_asset(pkg_self, 'maps', 'maze_10x10.yaml')
+        include_fixed_boxes = True
+        num_obstacles = 0
     else:
         # 'both' (fixed + moving) or 'fixed'
-        world = os.path.join(pkg_self, 'worlds', 'arena_3x3.world')
-        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
+        world = _pkg_asset(pkg_self, 'worlds', 'arena_3x3.world')
+        map_yaml = _pkg_asset(pkg_self, 'maps', 'arena_3x3.yaml')
         include_fixed_boxes = True
         if scenario == 'fixed':
             num_obstacles = 0
@@ -46,6 +65,8 @@ def _launch_setup(context, *args, **kwargs):
         params_file = params_override
     elif controller == 'dwb':
         params_file = os.path.join(pkg_self, 'config', 'nav2_dwb.yaml')
+    elif scenario == 'maze_10x10':
+        params_file = _pkg_asset(pkg_self, 'config', 'nav2_mppi_maze_10x10.yaml')
     else:
         params_file = os.path.join(pkg_self, 'config', 'nav2_mppi.yaml')
 
@@ -108,7 +129,7 @@ def _launch_setup(context, *args, **kwargs):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('scenario', default_value='moving',
-                              description="'moving' (open 3x3 + cylinders), 'both' (fixed boxes + cylinders), or 'fixed'"),
+                              description="'moving' (open 3x3 + cylinders), 'both' (fixed boxes + cylinders), 'fixed', 'static_maze', or 'maze_10x10'"),
         DeclareLaunchArgument('controller', default_value='mppi',
                               description="'mppi' or 'dwb'"),
         DeclareLaunchArgument('params_file', default_value='',

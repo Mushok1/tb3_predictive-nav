@@ -1,0 +1,14 @@
+# 10 verified collision-free navigation goals across the 11x11 10x10 m maze
+# Every goal sits at an 11x11 cell center (>= 0.37 m clearance from all walls)
+# and is reachable from the default spawn (-1.10, -1.10).
+goals:
+  - {x:  0.76, y: -0.18, yaw:  1.57}
+  - {x:  2.64, y:  0.76, yaw:  1.57}
+  - {x:  4.53, y:  4.53, yaw:  3.14}
+  - {x:  0.76, y:  4.53, yaw:  3.14}
+  - {x: -4.57, y:  4.57, yaw: -1.57}
+  - {x: -2.85, y:  0.76, yaw: -1.57}
+  - {x: -4.57, y: -1.98, yaw: -1.57}
+  - {x: -4.57, y: -4.57, yaw:  0.00}
+  - {x:  4.53, y: -4.57, yaw:  1.57}
+  - {x: -1.10, y: -1.10, yaw:  0.00}
