@@ -287,6 +287,9 @@ class ObstacleTrackerNode(Node):
                     'vx': round(tr.vx, 4),
                     'vy': round(tr.vy, 4),
                     'speed': round(tr.speed, 4),
+                    # distance from where the track was first seen: static objects with LiDAR jitter
+                    # stay within a few cm, a walking person covers 0.2 m in < 0.5 s
+                    'travel': round(math.hypot(tr.x - tr.first_z[0], tr.y - tr.first_z[1]), 4),
                     'radius': round(tr.radius, 4),
                     'hits': tr.hits,
                     'missed_sec': round(max(0.0, stamp_sec - tr.last_update_sec), 3),

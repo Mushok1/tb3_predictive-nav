@@ -85,6 +85,7 @@ def generate_launch_description():
             'horizon_sec': ParameterValue(horizon_sec, value_type=float),
             'cost_far': ParameterValue(LaunchConfiguration('pred_cost_far'), value_type=float),
             'min_predict_speed': ParameterValue(LaunchConfiguration('min_moving_speed'), value_type=float),
+            'min_travel': ParameterValue(LaunchConfiguration('min_moving_travel'), value_type=float),
         }],
     )
 
@@ -107,6 +108,7 @@ def generate_launch_description():
                 'stat_hard_dist': ParameterValue(LaunchConfiguration('stat_hard_dist'), value_type=float),
                 'rate_hz': ParameterValue(LaunchConfiguration('filter_rate_hz'), value_type=float),
                 'min_dyn_speed': ParameterValue(LaunchConfiguration('min_moving_speed'), value_type=float),
+                'min_dyn_travel': ParameterValue(LaunchConfiguration('min_moving_travel'), value_type=float),
             }],
             remappings=[] if residual_mode == 'none' else [('/cmd_vel_raw', '/cmd_vel_residual')],
         )]
@@ -169,6 +171,9 @@ def generate_launch_description():
         DeclareLaunchArgument('min_moving_speed', default_value='0.08',
                               description='tracks slower than this [m/s] are static (no prediction, no '
                                           'dynamic margin); real LiDAR jitter makes boxes look 0.03-0.08 m/s'),
+        DeclareLaunchArgument('min_moving_travel', default_value='0.20',
+                              description='a track counts as moving only after travelling this far [m] '
+                                          'from where it was first seen (table legs/boxes never do)'),
         DeclareLaunchArgument('bridge', default_value='true',
                               description='run the domain_bridge (robot must use ROS_DOMAIN_ID=31)'),
         bridge,

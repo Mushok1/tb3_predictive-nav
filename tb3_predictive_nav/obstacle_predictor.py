@@ -66,6 +66,7 @@ class ObstaclePredictorNode(Node):
         self.declare_parameter('horizon_sec', 2.0)
         self.declare_parameter('dt_step', 0.20)
         self.declare_parameter('min_predict_speed', 0.03)
+        self.declare_parameter('min_travel', 0.0)  # m moved since first seen; 0 = off (sim default)
         self.declare_parameter('max_predict_speed', 0.50)
         self.declare_parameter('min_hits', 3)
         self.declare_parameter('cost_near', 250.0)   # firm avoidance for t = 0.2-0.8 s
@@ -178,6 +179,8 @@ class ObstaclePredictorNode(Node):
             speed = math.hypot(vx, vy)
             if speed < self.min_predict_speed:
                 continue
+            if float(tr.get('travel', 1e9)) < float(self.get_parameter('min_travel').value):
+                continue  # never really moved -> static object (LiDAR jitter), no prediction
             if speed > self.max_predict_speed:
                 scale = self.max_predict_speed / speed
                 vx *= scale

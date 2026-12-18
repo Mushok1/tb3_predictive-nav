@@ -17,6 +17,7 @@ import threading
 import tty
 
 import rclpy
+from rclpy.signals import SignalHandlerOptions
 
 from tb3_predictive_nav.estop import EStop
 
@@ -45,7 +46,9 @@ def main() -> None:
     if not sys.stdin.isatty():
         print('keyboard_estop needs an interactive terminal', file=sys.stderr)
         sys.exit(1)
-    rclpy.init()
+    # Handle Ctrl+C ourselves: rclpy's default handler invalidated the context first, so the final
+    # zero-velocity command could not be published (18 Dec 2026 traceback "context is invalid").
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     node = KeyboardEStop()
     spinner = threading.Thread(target=rclpy.spin, args=(node,), daemon=True)
     spinner.start()
