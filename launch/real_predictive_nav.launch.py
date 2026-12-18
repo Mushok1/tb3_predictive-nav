@@ -7,8 +7,9 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction,
                             RegisterEventHandler)
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -127,6 +128,15 @@ def generate_launch_description():
 
     safety_filter = OpaqueFunction(function=shield)
 
+    # Wi-Fi bridge (config/robot_bridge.yaml): robot in domain 31 -> one copy per topic over Wi-Fi,
+    # republished here in domain 30. Harmless if the Pi is still in domain 30 (nothing to bridge).
+    bridge = ExecuteProcess(
+        cmd=['ros2', 'run', 'domain_bridge', 'domain_bridge',
+             os.path.join(pkg_self, 'config', 'robot_bridge.yaml')],
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('bridge')),
+    )
+
     gate = Node(package='tb3_predictive_nav', executable='wait_for_robot',
                 name='wait_for_robot', output='screen')
 
@@ -143,7 +153,7 @@ def generate_launch_description():
         DeclareLaunchArgument('stat_safe_dist', default_value='0.14',
                               description='safety filter: min distance robot centre -> static LiDAR point [m]'),
         DeclareLaunchArgument('filter_rate_hz', default_value='30.0',
-                              description='safety filter loop rate [Hz] (17 Dec 2026: 20 -> 30, matches controller)'),
+                              description='safety filter loop rate [Hz] (17 Dec 2026: 20 -> 30)'),
         DeclareLaunchArgument('stat_hard_dist', default_value='0.12',
                               description='safety filter: hard static limit in an emergency pinch [m]'),
         DeclareLaunchArgument('rviz', default_value='true'),
@@ -154,6 +164,9 @@ def generate_launch_description():
                                           "(pass-through test), 'policy' (trained model)"),
         DeclareLaunchArgument('residual_model', default_value='',
                               description='SAC .zip for residual_mode:=policy'),
+        DeclareLaunchArgument('bridge', default_value='true',
+                              description='run the domain_bridge (robot must use ROS_DOMAIN_ID=31)'),
+        bridge,
         # Start gate: only bring up the stack once /scan + odom TF + laser TF flow
         gate,
         RegisterEventHandler(OnProcessExit(

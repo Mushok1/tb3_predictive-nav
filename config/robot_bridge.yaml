@@ -1,0 +1,38 @@
+# Wi-Fi bridge between the TurtleBot3 (Pi) and the laptop (domain_bridge, runs on the LAPTOP).
+#
+# Problem (17 Dec 2026): with robot and laptop in one ROS domain, DDS sends a separate copy of every
+# robot message to every laptop subscriber (/scan ~6x, /tf ~15x). The Pi's Wi-Fi uplink choked:
+# /scan fell to 0.5-2 Hz, /odom to 2-8 Hz, odom TF arrived 3-6 s late, Cartographer lost the robot.
+#
+# Fix: the robot runs alone in domain 31; this bridge subscribes ONCE per topic over Wi-Fi and
+# republishes on the laptop's domain 30 (shared memory to all local subscribers). QoS (reliability,
+# durability e.g. transient_local for /tf_static) is copied from the publishers automatically.
+#
+#   Pi:     export ROS_DOMAIN_ID=31   (then: ros2 launch turtlebot3_bringup robot.launch.py)
+#   Laptop: ros2 run domain_bridge domain_bridge <this file>   (domain 30 stack unchanged)
+name: tb3_wifi_bridge
+from_domain: 31
+to_domain: 30
+topics:
+  # robot -> laptop
+  scan:
+    type: sensor_msgs/msg/LaserScan
+  odom:
+    type: nav_msgs/msg/Odometry
+  tf:
+    type: tf2_msgs/msg/TFMessage
+  tf_static:
+    type: tf2_msgs/msg/TFMessage
+  robot_description:
+    type: std_msgs/msg/String
+  joint_states:
+    type: sensor_msgs/msg/JointState
+  imu:
+    type: sensor_msgs/msg/Imu
+  battery_state:
+    type: sensor_msgs/msg/BatteryState
+  # laptop -> robot (Nav2 / safety filter / e-stop / teleop all publish /cmd_vel on domain 30)
+  cmd_vel:
+    type: geometry_msgs/msg/Twist
+    from_domain: 30
+    to_domain: 31
