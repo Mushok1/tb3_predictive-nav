@@ -1,6 +1,6 @@
 # TurtleBot3 Predictive Dynamic Obstacle Avoidance (ROS 2 Humble)
 
-**Research Question:** Does short-horizon obstacle motion prediction (LiDAR clustering + Kalman filter tracking + expiring predicted costmap layer) reduce collisions on a TurtleBot3 Burger compared with reactive Nav2 MPPI?
+**Research question:** Does short-horizon obstacle motion prediction (LiDAR clustering + Kalman filter tracking + expiring predicted costmap layer) reduce collisions on a TurtleBot3 Burger compared with reactive Nav2 MPPI?
 
 ## System Overview
 - **Platform:** TurtleBot3 Burger (Ubuntu 22.04 + ROS 2 Humble on laptop & Raspberry Pi)
