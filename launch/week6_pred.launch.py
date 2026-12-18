@@ -47,6 +47,18 @@ def _setup(context, *args, **kwargs):
         if scenario == 'fixed':
             num_obstacles = 0
 
+    # Optional overrides (tuning): world file name in worlds/, map yaml path, obstacle layout preset.
+    # map:=walls_only uses the open-arena map, so boxes are unknown and must be found by LiDAR.
+    world_override = LaunchConfiguration('world').perform(context).strip()
+    map_override = LaunchConfiguration('map').perform(context).strip()
+    world_preset = LaunchConfiguration('world_preset').perform(context).strip() or 'auto'
+    if world_override:
+        world = os.path.join(pkg_self, 'worlds', world_override)
+    if map_override == 'walls_only':
+        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3_open.yaml')
+    elif map_override:
+        map_yaml = map_override
+
     actions = [
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
@@ -94,6 +106,7 @@ def _setup(context, *args, **kwargs):
                             'min_speed': min_speed,
                             'max_speed': max_speed,
                             'include_fixed_boxes': include_fixed_boxes,
+                            'world_preset': world_preset,
                             'pool_size': pool_size,
                         }],
                     )
@@ -167,6 +180,12 @@ def generate_launch_description():
         DeclareLaunchArgument('horizon_sec', default_value='2.0'),
         DeclareLaunchArgument('params_file', default_value=default_params),
         DeclareLaunchArgument('gui', default_value='true'),
+        DeclareLaunchArgument('world', default_value='',
+                              description="override world file in worlds/ (e.g. arena_gaps.world)"),
+        DeclareLaunchArgument('map', default_value='',
+                              description="override map yaml; 'walls_only' = boxes unknown (LiDAR only)"),
+        DeclareLaunchArgument('world_preset', default_value='',
+                              description="moving-obstacle layout preset (e.g. gaps)"),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('residual_mode', default_value='none',
                               description="residual RL layer: 'none' (not launched), 'off' "

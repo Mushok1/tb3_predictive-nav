@@ -67,6 +67,22 @@ PATROL_LANES_SLALOM = [
 ]
 
 
+# worlds/arena_gaps.world: box row across y=0 with gaps of 0.34 m (x -0.85..-0.51) and 0.40 m
+# (x 0.16..0.56), plus two clutter boxes. (cx, cy, sx, sy)
+GAPS_BOXES: List[Tuple[float, float, float, float]] = [
+    (-1.175, 0.0, 0.65, 0.30),
+    (-0.175, 0.0, 0.67, 0.30),
+    (1.03, 0.0, 0.94, 0.30),
+    (0.0, 0.85, 0.28, 0.28),
+    (0.75, -0.75, 0.28, 0.28),
+]
+# Patrol lanes for arena_gaps: two along the box row, two straight THROUGH the gaps
+PATROL_LANES_GAPS = [
+    ((-0.68, -1.20), (-0.68,  1.20)),  # through the 0.34 m gap
+    (( 0.36,  1.20), ( 0.36, -1.20)),  # through the 0.40 m gap
+    ((-1.20,  0.55), ( 1.20,  0.55)),  # north of the row
+    (( 1.20, -0.45), (-1.20, -0.45)),  # south of the row
+]
 def make_cylinder_sdf(name: str, radius: float, height: float) -> str:
     """Return a kinematic non-gravity SDF cylinder visible to Gazebo LiDAR."""
     return f"""<?xml version="1.0"?>
@@ -135,7 +151,7 @@ class MovingObstaclesNode(Node):
         self.declare_parameter('max_speed', 0.20)
         self.declare_parameter('seed', 42)
         self.declare_parameter('mode', 'bounce')  # 'bounce' or 'patrol'
-        self.declare_parameter('world_preset', 'auto')  # 'auto', 'crossroads', 'slalom'
+        self.declare_parameter('world_preset', 'auto')  # 'auto', 'crossroads', 'slalom', 'gaps'
         self.declare_parameter('include_fixed_boxes', True)
         self.declare_parameter('cylinder_radius', 0.08)
         self.declare_parameter('cylinder_height', 0.40)
@@ -161,7 +177,10 @@ class MovingObstaclesNode(Node):
             float(self.get_parameter('robot_spawn_y').value),
         )
 
-        self.fixed_boxes = FIXED_BOXES if self.include_fixed_boxes else []
+        if self.world_preset == 'gaps':
+            self.fixed_boxes = GAPS_BOXES
+        else:
+            self.fixed_boxes = FIXED_BOXES if self.include_fixed_boxes else []
         self.rng = random.Random(self.seed)
 
         self.gt_pub = self.create_publisher(String, '/sim_obstacles/ground_truth', 10)
@@ -223,6 +242,9 @@ class MovingObstaclesNode(Node):
                 lanes = list(PATROL_LANES_CROSSROADS)
             elif self.world_preset == 'slalom':
                 lanes = list(PATROL_LANES_SLALOM)
+            elif self.world_preset == 'gaps':
+                lanes = list(PATROL_LANES_GAPS)
+                self.rng.shuffle(lanes)
             else:
                 lanes = list(PATROL_LANES_BOTH if self.include_fixed_boxes else PATROL_LANES_OPEN)
                 self.rng.shuffle(lanes)

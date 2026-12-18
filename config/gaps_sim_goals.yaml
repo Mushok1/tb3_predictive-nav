@@ -1,0 +1,12 @@
+# Goals for worlds/arena_gaps.world (box row across y = 0 with a 0.34 m gap at x = -0.68 and a
+# 0.40 m gap at x = 0.36). Goals alternate north / south of the row, so every leg must pass a gap.
+# Robot spawns at (-1.10, -1.10) (south). All goals >= 0.2 m from every box.
+goals:
+  - {x: -0.68, y:  1.05, yaw:  1.57}   # north, straight through the 0.34 m gap
+  - {x:  0.90, y: -1.10, yaw: -1.00}   # south-east
+  - {x:  0.36, y:  1.10, yaw:  1.57}   # north, through the 0.40 m gap
+  - {x: -1.10, y: -1.00, yaw:  3.14}   # south-west
+  - {x:  1.10, y:  1.05, yaw:  0.80}   # north-east
+  - {x: -0.20, y: -1.05, yaw: -1.57}   # south-middle
+  - {x: -1.15, y:  0.60, yaw:  2.00}   # north-west
+  - {x:  0.40, y: -0.60, yaw:  0.00}   # south, just below the 0.40 m gap
