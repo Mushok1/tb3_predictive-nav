@@ -5,7 +5,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -31,11 +31,18 @@ def generate_launch_description():
         launch_arguments={'world': world}.items(),
     )
 
-    gzclient_cmd = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(pkg_gazebo_ros, 'launch', 'gzclient.launch.py')
-        ),
-        condition=IfCondition(gui),
+    # Delay gzclient slightly so gzserver finishes loading large worlds and spawning the
+    # robot before gzclient connects (prevents frozen poses / missing LiDAR ray visuals).
+    gzclient_cmd = TimerAction(
+        period=2.5,
+        actions=[
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    os.path.join(pkg_gazebo_ros, 'launch', 'gzclient.launch.py')
+                ),
+                condition=IfCondition(gui),
+            )
+        ],
     )
 
     robot_state_publisher_cmd = IncludeLaunchDescription(

@@ -50,784 +50,707 @@
       </ode>
     </physics>
 
-    <!-- 10.0 x 10.0 m interior arena walls (x in [-5.0, 5.0], y in [-5.0, 5.0]) -->
+    <!-- 10.0 x 10.0 m interior arena walls (single static link for fast Gazebo/VM sync) -->
     <model name="arena_walls">
       <static>true</static>
-
-      <link name="wall_north">
-        <pose>0.0 5.05 0.25 0 0 0</pose>
-        <collision name="collision">
+      <link name="outer_walls">
+        <collision name="wall_north_col">
+          <pose>0.0 5.05 0.25 0 0 0</pose>
           <geometry><box><size>10.20 0.10 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
-          <geometry><box><size>10.20 0.10 0.50</size></box></geometry>
-          <material><ambient>0.65 0.65 0.65 1</ambient><diffuse>0.75 0.75 0.75 1</diffuse></material>
-        </visual>
-      </link>
-
-      <link name="wall_south">
-        <pose>0.0 -5.05 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>10.20 0.10 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
+        <visual name="wall_north_vis">
+          <pose>0.0 5.05 0.25 0 0 0</pose>
           <geometry><box><size>10.20 0.10 0.50</size></box></geometry>
           <material><ambient>0.65 0.65 0.65 1</ambient><diffuse>0.75 0.75 0.75 1</diffuse></material>
         </visual>
-      </link>
-
-      <link name="wall_east">
-        <pose>5.05 0.0 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="wall_south_col">
+          <pose>0.0 -5.05 0.25 0 0 0</pose>
+          <geometry><box><size>10.20 0.10 0.50</size></box></geometry>
+        </collision>
+        <visual name="wall_south_vis">
+          <pose>0.0 -5.05 0.25 0 0 0</pose>
+          <geometry><box><size>10.20 0.10 0.50</size></box></geometry>
+          <material><ambient>0.65 0.65 0.65 1</ambient><diffuse>0.75 0.75 0.75 1</diffuse></material>
+        </visual>
+        <collision name="wall_east_col">
+          <pose>5.05 0.0 0.25 0 0 0</pose>
           <geometry><box><size>0.10 10.00 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="wall_east_vis">
+          <pose>5.05 0.0 0.25 0 0 0</pose>
           <geometry><box><size>0.10 10.00 0.50</size></box></geometry>
           <material><ambient>0.65 0.65 0.65 1</ambient><diffuse>0.75 0.75 0.75 1</diffuse></material>
         </visual>
-      </link>
-
-      <link name="wall_west">
-        <pose>-5.05 0.0 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="wall_west_col">
+          <pose>-5.05 0.0 0.25 0 0 0</pose>
           <geometry><box><size>0.10 10.00 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="wall_west_vis">
+          <pose>-5.05 0.0 0.25 0 0 0</pose>
           <geometry><box><size>0.10 10.00 0.50</size></box></geometry>
           <material><ambient>0.65 0.65 0.65 1</ambient><diffuse>0.75 0.75 0.75 1</diffuse></material>
         </visual>
       </link>
     </model>
 
-    <!-- 11x11 dense twisty maze walls (height 0.50 m, thickness 0.12 m, 0.74-0.88 m passages) -->
+    <!-- 11x11 dense twisty maze walls (single static link: 73 boxes, 0.74-0.88 m passages) -->
     <model name="maze_walls">
       <static>true</static>
-      <link name="maze_v_0_2_3">
-        <pose>-4.1400 -2.8450 0.25 0 0 0</pose>
-        <collision name="collision">
+      <link name="inner_walls">
+        <collision name="maze_v_0_2_3_col">
+          <pose>-4.1400 -2.8450 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9900 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_0_2_3_vis">
+          <pose>-4.1400 -2.8450 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9900 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_0_5_6">
-        <pose>-4.1400 -0.1800 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_0_5_6_col">
+          <pose>-4.1400 -0.1800 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_0_5_6_vis">
+          <pose>-4.1400 -0.1800 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_0_9_10">
-        <pose>-4.1400 3.5850 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_0_9_10_col">
+          <pose>-4.1400 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_0_9_10_vis">
+          <pose>-4.1400 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_1_1_2">
-        <pose>-3.2800 -3.7100 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_1_1_2_col">
+          <pose>-3.2800 -3.7100 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9800 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_1_1_2_vis">
+          <pose>-3.2800 -3.7100 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9800 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_1_3_5">
-        <pose>-3.2800 -1.5300 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_1_3_5_col">
+          <pose>-3.2800 -1.5300 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.8800 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_1_3_5_vis">
+          <pose>-3.2800 -1.5300 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.8800 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_1_6_7">
-        <pose>-3.2800 0.7600 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_1_6_7_col">
+          <pose>-3.2800 0.7600 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_1_6_7_vis">
+          <pose>-3.2800 0.7600 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_1_8_9">
-        <pose>-3.2800 2.6400 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_1_8_9_col">
+          <pose>-3.2800 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_1_8_9_vis">
+          <pose>-3.2800 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_1_10_11">
-        <pose>-3.2800 4.5000 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_1_10_11_col">
+          <pose>-3.2800 4.5000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0000 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_1_10_11_vis">
+          <pose>-3.2800 4.5000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0000 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_2_0_1">
-        <pose>-2.4100 -4.5400 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_2_0_1_col">
+          <pose>-2.4100 -4.5400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_2_0_1_vis">
+          <pose>-2.4100 -4.5400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_2_2_4">
-        <pose>-2.4100 -2.4150 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_2_2_4_col">
+          <pose>-2.4100 -2.4150 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.8500 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_2_2_4_vis">
+          <pose>-2.4100 -2.4150 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.8500 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_2_5_6">
-        <pose>-2.4100 -0.1800 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_2_5_6_col">
+          <pose>-2.4100 -0.1800 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_2_5_6_vis">
+          <pose>-2.4100 -0.1800 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_2_7_8">
-        <pose>-2.4100 1.7000 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_2_7_8_col">
+          <pose>-2.4100 1.7000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_2_7_8_vis">
+          <pose>-2.4100 1.7000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_2_9_10">
-        <pose>-2.4100 3.5850 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_2_9_10_col">
+          <pose>-2.4100 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_2_9_10_vis">
+          <pose>-2.4100 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_3_1_2">
-        <pose>-1.5500 -3.7100 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_3_1_2_col">
+          <pose>-1.5500 -3.7100 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9800 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_3_1_2_vis">
+          <pose>-1.5500 -3.7100 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9800 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_3_4_5">
-        <pose>-1.5500 -1.1000 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_3_4_5_col">
+          <pose>-1.5500 -1.1000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_3_4_5_vis">
+          <pose>-1.5500 -1.1000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_3_6_7">
-        <pose>-1.5500 0.7600 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_3_6_7_col">
+          <pose>-1.5500 0.7600 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_3_6_7_vis">
+          <pose>-1.5500 0.7600 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_3_8_9">
-        <pose>-1.5500 2.6400 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_3_8_9_col">
+          <pose>-1.5500 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_3_8_9_vis">
+          <pose>-1.5500 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_3_10_11">
-        <pose>-1.5500 4.5000 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_3_10_11_col">
+          <pose>-1.5500 4.5000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0000 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_3_10_11_vis">
+          <pose>-1.5500 4.5000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0000 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_4_2_6">
-        <pose>-0.6500 -1.4950 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_4_2_6_col">
+          <pose>-0.6500 -1.4950 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 3.6900 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_4_2_6_vis">
+          <pose>-0.6500 -1.4950 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 3.6900 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_4_7_8">
-        <pose>-0.6500 1.7000 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_4_7_8_col">
+          <pose>-0.6500 1.7000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_4_7_8_vis">
+          <pose>-0.6500 1.7000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_4_9_10">
-        <pose>-0.6500 3.5850 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_4_9_10_col">
+          <pose>-0.6500 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_4_9_10_vis">
+          <pose>-0.6500 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_5_0_5">
-        <pose>0.2900 -2.7950 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_5_0_5_col">
+          <pose>0.2900 -2.7950 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 4.4100 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_5_0_5_vis">
+          <pose>0.2900 -2.7950 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 4.4100 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_5_6_7">
-        <pose>0.2900 0.7600 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_5_6_7_col">
+          <pose>0.2900 0.7600 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_5_6_7_vis">
+          <pose>0.2900 0.7600 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_5_8_9">
-        <pose>0.2900 2.6400 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_5_8_9_col">
+          <pose>0.2900 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_5_8_9_vis">
+          <pose>0.2900 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_5_10_11">
-        <pose>0.2900 4.5000 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_5_10_11_col">
+          <pose>0.2900 4.5000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0000 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_5_10_11_vis">
+          <pose>0.2900 4.5000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0000 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_6_1_2">
-        <pose>1.2300 -3.7100 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_6_1_2_col">
+          <pose>1.2300 -3.7100 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9800 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_6_1_2_vis">
+          <pose>1.2300 -3.7100 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9800 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_6_7_8">
-        <pose>1.2300 1.7000 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_6_7_8_col">
+          <pose>1.2300 1.7000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_6_7_8_vis">
+          <pose>1.2300 1.7000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_6_9_10">
-        <pose>1.2300 3.5850 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_6_9_10_col">
+          <pose>1.2300 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_6_9_10_vis">
+          <pose>1.2300 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_7_0_1">
-        <pose>2.1700 -4.5400 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_7_0_1_col">
+          <pose>2.1700 -4.5400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_7_0_1_vis">
+          <pose>2.1700 -4.5400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 0.9200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_7_2_5">
-        <pose>2.1700 -1.9650 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_7_2_5_col">
+          <pose>2.1700 -1.9650 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 2.7500 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_7_2_5_vis">
+          <pose>2.1700 -1.9650 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 2.7500 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_7_6_7">
-        <pose>2.1700 0.7600 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_7_6_7_col">
+          <pose>2.1700 0.7600 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_7_6_7_vis">
+          <pose>2.1700 0.7600 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_7_8_9">
-        <pose>2.1700 2.6400 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_7_8_9_col">
+          <pose>2.1700 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_7_8_9_vis">
+          <pose>2.1700 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_7_10_11">
-        <pose>2.1700 4.5000 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_7_10_11_col">
+          <pose>2.1700 4.5000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0000 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_7_10_11_vis">
+          <pose>2.1700 4.5000 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0000 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_8_1_8">
-        <pose>3.1100 -0.9850 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_8_1_8_col">
+          <pose>3.1100 -0.9850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 6.4300 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_8_1_8_vis">
+          <pose>3.1100 -0.9850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 6.4300 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_8_9_10">
-        <pose>3.1100 3.5850 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_8_9_10_col">
+          <pose>3.1100 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_8_9_10_vis">
+          <pose>3.1100 3.5850 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0700 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_v_9_8_9">
-        <pose>4.0600 2.6400 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_v_9_8_9_col">
+          <pose>4.0600 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_v_9_8_9_vis">
+          <pose>4.0600 2.6400 0.25 0 0 0</pose>
           <geometry><box><size>0.1200 1.0600 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_0_0_1">
-        <pose>-4.5400 -4.1400 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_0_0_1_col">
+          <pose>-4.5400 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>0.9200 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
-          <geometry><box><size>0.9200 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_0_2_3">
-        <pose>-2.8450 -4.1400 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_0_4_5">
-        <pose>-1.1000 -4.1400 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_0_7_8">
-        <pose>1.7000 -4.1400 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_0_9_10">
-        <pose>3.5850 -4.1400 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_1_1_2">
-        <pose>-3.7100 -3.2800 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_1_3_4">
-        <pose>-1.9800 -3.2800 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_1_5_6">
-        <pose>-0.1800 -3.2800 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_1_8_9">
-        <pose>2.6400 -3.2800 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_1_10_11">
-        <pose>4.5000 -3.2800 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_2_2_3">
-        <pose>-2.8450 -2.4100 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_2_4_5">
-        <pose>-1.1000 -2.4100 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_2_9_10">
-        <pose>3.5850 -2.4100 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_3_1_2">
-        <pose>-3.7100 -1.5500 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_3_3_4">
-        <pose>-1.9800 -1.5500 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_3_6_7">
-        <pose>0.7600 -1.5500 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_3_10_11">
-        <pose>4.5000 -1.5500 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
-          <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
-          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
-        </visual>
-      </link>
-      <link name="maze_h_4_0_1">
-        <pose>-4.5400 -0.6500 0.25 0 0 0</pose>
-        <collision name="collision">
-          <geometry><box><size>0.9200 0.1200 0.50</size></box></geometry>
-        </collision>
-        <visual name="visual">
+        <visual name="maze_h_0_0_1_vis">
+          <pose>-4.5400 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>0.9200 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_4_2_3">
-        <pose>-2.8450 -0.6500 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_0_2_3_col">
+          <pose>-2.8450 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_0_2_3_vis">
+          <pose>-2.8450 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_4_4_5">
-        <pose>-1.1000 -0.6500 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_0_4_5_col">
+          <pose>-1.1000 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_0_4_5_vis">
+          <pose>-1.1000 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_4_7_8">
-        <pose>1.7000 -0.6500 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_0_7_8_col">
+          <pose>1.7000 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_0_7_8_vis">
+          <pose>1.7000 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_4_9_10">
-        <pose>3.5850 -0.6500 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_0_9_10_col">
+          <pose>3.5850 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_0_9_10_vis">
+          <pose>3.5850 -4.1400 0.25 0 0 0</pose>
           <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_5_1_2">
-        <pose>-3.7100 0.2900 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_1_1_2_col">
+          <pose>-3.7100 -3.2800 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_1_1_2_vis">
+          <pose>-3.7100 -3.2800 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_5_3_4">
-        <pose>-1.9800 0.2900 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_1_3_4_col">
+          <pose>-1.9800 -3.2800 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_1_3_4_vis">
+          <pose>-1.9800 -3.2800 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_5_6_8">
-        <pose>1.2300 0.2900 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_1_5_6_col">
+          <pose>-0.1800 -3.2800 0.25 0 0 0</pose>
+          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_1_5_6_vis">
+          <pose>-0.1800 -3.2800 0.25 0 0 0</pose>
+          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_1_8_9_col">
+          <pose>2.6400 -3.2800 0.25 0 0 0</pose>
+          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_1_8_9_vis">
+          <pose>2.6400 -3.2800 0.25 0 0 0</pose>
+          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_1_10_11_col">
+          <pose>4.5000 -3.2800 0.25 0 0 0</pose>
+          <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_1_10_11_vis">
+          <pose>4.5000 -3.2800 0.25 0 0 0</pose>
+          <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_2_2_3_col">
+          <pose>-2.8450 -2.4100 0.25 0 0 0</pose>
+          <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_2_2_3_vis">
+          <pose>-2.8450 -2.4100 0.25 0 0 0</pose>
+          <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_2_4_5_col">
+          <pose>-1.1000 -2.4100 0.25 0 0 0</pose>
+          <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_2_4_5_vis">
+          <pose>-1.1000 -2.4100 0.25 0 0 0</pose>
+          <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_2_9_10_col">
+          <pose>3.5850 -2.4100 0.25 0 0 0</pose>
+          <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_2_9_10_vis">
+          <pose>3.5850 -2.4100 0.25 0 0 0</pose>
+          <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_3_1_2_col">
+          <pose>-3.7100 -1.5500 0.25 0 0 0</pose>
+          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_3_1_2_vis">
+          <pose>-3.7100 -1.5500 0.25 0 0 0</pose>
+          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_3_3_4_col">
+          <pose>-1.9800 -1.5500 0.25 0 0 0</pose>
+          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_3_3_4_vis">
+          <pose>-1.9800 -1.5500 0.25 0 0 0</pose>
+          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_3_6_7_col">
+          <pose>0.7600 -1.5500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_3_6_7_vis">
+          <pose>0.7600 -1.5500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_3_10_11_col">
+          <pose>4.5000 -1.5500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_3_10_11_vis">
+          <pose>4.5000 -1.5500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_4_0_1_col">
+          <pose>-4.5400 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>0.9200 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_4_0_1_vis">
+          <pose>-4.5400 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>0.9200 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_4_2_3_col">
+          <pose>-2.8450 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_4_2_3_vis">
+          <pose>-2.8450 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_4_4_5_col">
+          <pose>-1.1000 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_4_4_5_vis">
+          <pose>-1.1000 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0200 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_4_7_8_col">
+          <pose>1.7000 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_4_7_8_vis">
+          <pose>1.7000 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0600 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_4_9_10_col">
+          <pose>3.5850 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_4_9_10_vis">
+          <pose>3.5850 -0.6500 0.25 0 0 0</pose>
+          <geometry><box><size>1.0700 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_5_1_2_col">
+          <pose>-3.7100 0.2900 0.25 0 0 0</pose>
+          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_5_1_2_vis">
+          <pose>-3.7100 0.2900 0.25 0 0 0</pose>
+          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_5_3_4_col">
+          <pose>-1.9800 0.2900 0.25 0 0 0</pose>
+          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
+        </collision>
+        <visual name="maze_h_5_3_4_vis">
+          <pose>-1.9800 0.2900 0.25 0 0 0</pose>
+          <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
+          <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
+        </visual>
+        <collision name="maze_h_5_6_8_col">
+          <pose>1.2300 0.2900 0.25 0 0 0</pose>
           <geometry><box><size>2.0000 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_5_6_8_vis">
+          <pose>1.2300 0.2900 0.25 0 0 0</pose>
           <geometry><box><size>2.0000 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_5_10_11">
-        <pose>4.5000 0.2900 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_5_10_11_col">
+          <pose>4.5000 0.2900 0.25 0 0 0</pose>
           <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_5_10_11_vis">
+          <pose>4.5000 0.2900 0.25 0 0 0</pose>
           <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_6_0_1">
-        <pose>-4.5400 1.2300 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_6_0_1_col">
+          <pose>-4.5400 1.2300 0.25 0 0 0</pose>
           <geometry><box><size>0.9200 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_6_0_1_vis">
+          <pose>-4.5400 1.2300 0.25 0 0 0</pose>
           <geometry><box><size>0.9200 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_6_2_3">
-        <pose>-2.8450 1.2300 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_6_2_3_col">
+          <pose>-2.8450 1.2300 0.25 0 0 0</pose>
           <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_6_2_3_vis">
+          <pose>-2.8450 1.2300 0.25 0 0 0</pose>
           <geometry><box><size>0.9900 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_6_4_6">
-        <pose>-0.6300 1.2300 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_6_4_6_col">
+          <pose>-0.6300 1.2300 0.25 0 0 0</pose>
           <geometry><box><size>1.9600 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_6_4_6_vis">
+          <pose>-0.6300 1.2300 0.25 0 0 0</pose>
           <geometry><box><size>1.9600 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_6_8_10">
-        <pose>3.1150 1.2300 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_6_8_10_col">
+          <pose>3.1150 1.2300 0.25 0 0 0</pose>
           <geometry><box><size>2.0100 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_6_8_10_vis">
+          <pose>3.1150 1.2300 0.25 0 0 0</pose>
           <geometry><box><size>2.0100 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_7_1_2">
-        <pose>-3.7100 2.1700 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_7_1_2_col">
+          <pose>-3.7100 2.1700 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_7_1_2_vis">
+          <pose>-3.7100 2.1700 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_7_3_4">
-        <pose>-1.9800 2.1700 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_7_3_4_col">
+          <pose>-1.9800 2.1700 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_7_3_4_vis">
+          <pose>-1.9800 2.1700 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_7_6_8">
-        <pose>1.2300 2.1700 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_7_6_8_col">
+          <pose>1.2300 2.1700 0.25 0 0 0</pose>
           <geometry><box><size>2.0000 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_7_6_8_vis">
+          <pose>1.2300 2.1700 0.25 0 0 0</pose>
           <geometry><box><size>2.0000 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_8_2_6">
-        <pose>-1.4950 3.1100 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_8_2_6_col">
+          <pose>-1.4950 3.1100 0.25 0 0 0</pose>
           <geometry><box><size>3.6900 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_8_2_6_vis">
+          <pose>-1.4950 3.1100 0.25 0 0 0</pose>
           <geometry><box><size>3.6900 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_8_7_10">
-        <pose>2.6450 3.1100 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_8_7_10_col">
+          <pose>2.6450 3.1100 0.25 0 0 0</pose>
           <geometry><box><size>2.9500 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_8_7_10_vis">
+          <pose>2.6450 3.1100 0.25 0 0 0</pose>
           <geometry><box><size>2.9500 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_9_1_2">
-        <pose>-3.7100 4.0600 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_9_1_2_col">
+          <pose>-3.7100 4.0600 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_9_1_2_vis">
+          <pose>-3.7100 4.0600 0.25 0 0 0</pose>
           <geometry><box><size>0.9800 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
-      </link>
-      <link name="maze_h_9_10_11">
-        <pose>4.5000 4.0600 0.25 0 0 0</pose>
-        <collision name="collision">
+        <collision name="maze_h_9_10_11_col">
+          <pose>4.5000 4.0600 0.25 0 0 0</pose>
           <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
         </collision>
-        <visual name="visual">
+        <visual name="maze_h_9_10_11_vis">
+          <pose>4.5000 4.0600 0.25 0 0 0</pose>
           <geometry><box><size>1.0000 0.1200 0.50</size></box></geometry>
           <material><ambient>0.35 0.45 0.55 1</ambient><diffuse>0.45 0.58 0.70 1</diffuse></material>
         </visual>
