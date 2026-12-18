@@ -222,7 +222,7 @@ local_costmap:
       rolling_window: true
       width: 3
       height: 3
-      resolution: 0.05
+      resolution: 0.025
       robot_radius: 0.105
       plugins:
       - obstacle_layer
@@ -264,8 +264,8 @@ global_costmap:
       global_frame: map
       robot_base_frame: base_link
       use_sim_time: false
-      robot_radius: 0.105
-      resolution: 0.05
+      robot_radius: 0.09
+      resolution: 0.025
       track_unknown_space: true
       plugins:
       - static_layer
