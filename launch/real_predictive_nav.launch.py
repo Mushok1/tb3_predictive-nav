@@ -84,6 +84,7 @@ def generate_launch_description():
             'use_sim_time': False,
             'horizon_sec': ParameterValue(horizon_sec, value_type=float),
             'cost_far': ParameterValue(LaunchConfiguration('pred_cost_far'), value_type=float),
+            'min_predict_speed': ParameterValue(LaunchConfiguration('min_moving_speed'), value_type=float),
         }],
     )
 
@@ -105,6 +106,7 @@ def generate_launch_description():
                 'stat_safe_dist': ParameterValue(LaunchConfiguration('stat_safe_dist'), value_type=float),
                 'stat_hard_dist': ParameterValue(LaunchConfiguration('stat_hard_dist'), value_type=float),
                 'rate_hz': ParameterValue(LaunchConfiguration('filter_rate_hz'), value_type=float),
+                'min_dyn_speed': ParameterValue(LaunchConfiguration('min_moving_speed'), value_type=float),
             }],
             remappings=[] if residual_mode == 'none' else [('/cmd_vel_raw', '/cmd_vel_residual')],
         )]
@@ -164,6 +166,9 @@ def generate_launch_description():
                                           "(pass-through test), 'policy' (trained model)"),
         DeclareLaunchArgument('residual_model', default_value='',
                               description='SAC .zip for residual_mode:=policy'),
+        DeclareLaunchArgument('min_moving_speed', default_value='0.08',
+                              description='tracks slower than this [m/s] are static (no prediction, no '
+                                          'dynamic margin); real LiDAR jitter makes boxes look 0.03-0.08 m/s'),
         DeclareLaunchArgument('bridge', default_value='true',
                               description='run the domain_bridge (robot must use ROS_DOMAIN_ID=31)'),
         bridge,

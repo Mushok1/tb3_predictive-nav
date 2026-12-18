@@ -163,6 +163,9 @@ class PredictiveSafetyFilterNode(Node):
         self.declare_parameter('cmd_timeout_sec', 0.45)
         self.declare_parameter('track_timeout_sec', 0.60)
         self.declare_parameter('min_track_hits', 2)
+        # Tracks slower than this are NOT treated as moving obstacles (real LiDAR jitter gives static
+        # boxes 0.03-0.08 m/s of fake speed); their scan points stay in the static check instead.
+        self.declare_parameter('min_dyn_speed', 0.0)
         self.declare_parameter('scan_crop_range', 1.35)
         self.declare_parameter('rate_hz', 20.0)
 
@@ -229,9 +232,11 @@ class PredictiveSafetyFilterNode(Node):
             data = json.loads(msg.data)
         except json.JSONDecodeError:
             return
+        min_v = float(self.get_parameter('min_dyn_speed').value)
         self._tracks = [
             tr for tr in data.get('tracks', [])
             if int(tr.get('hits', 0)) >= self.min_track_hits
+            and math.hypot(float(tr.get('vx', 0.0)), float(tr.get('vy', 0.0))) >= min_v
         ]
         self._last_track_wall = time.monotonic()
 
