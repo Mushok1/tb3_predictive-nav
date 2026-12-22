@@ -24,7 +24,7 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 
 
 def quat_to_yaw(q) -> float:
@@ -200,11 +200,13 @@ class PredictiveSafetyFilterNode(Node):
         self._tracks: List[Dict] = []
         self._last_track_wall = 0.0
         self._scan_pts_odom = np.empty((0, 2), dtype=np.float64)
+        self._estop = False
 
         self.create_subscription(Twist, '/cmd_vel_raw', self._cmd_cb, 10)
         self.create_subscription(Odometry, '/odom', self._odom_cb, 20)
         self.create_subscription(String, '/tracked_obstacles/json', self._track_cb, 10)
         self.create_subscription(LaserScan, '/scan', self._scan_cb, qos_profile_sensor_data)
+        self.create_subscription(Bool, '/estop', self._estop_cb, 10)
 
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.timer = self.create_timer(1.0 / rate_hz, self._control_tick)
@@ -219,6 +221,15 @@ class PredictiveSafetyFilterNode(Node):
         self._v_nav = float(msg.linear.x)
         self._w_nav = float(msg.angular.z)
         self._last_cmd_wall = time.monotonic()
+
+    def _estop_cb(self, msg: Bool) -> None:
+        latched = bool(msg.data)
+        if latched and not self._estop:
+            self.get_logger().error('E-STOP active (/estop=True) -> forcing zero velocity.')
+            self.cmd_pub.publish(Twist())
+        elif not latched and self._estop:
+            self.get_logger().warn('E-STOP cleared (/estop=False).')
+        self._estop = latched
 
     def _odom_cb(self, msg: Odometry) -> None:
         self._rx = float(msg.pose.pose.position.x)
@@ -273,6 +284,10 @@ class PredictiveSafetyFilterNode(Node):
         return pts[keep]
 
     def _control_tick(self) -> None:
+        if self._estop:
+            self.cmd_pub.publish(Twist())
+            return
+
         now_w = time.monotonic()
         cmd_active = (now_w - self._last_cmd_wall) <= self.cmd_timeout
         if not cmd_active:

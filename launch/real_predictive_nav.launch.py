@@ -89,19 +89,23 @@ def generate_launch_description():
         """Safety filter (+ optional residual RL layer in front of it)."""
         residual_mode = LaunchConfiguration('residual_mode').perform(ctx).strip().lower()
         residual_model = LaunchConfiguration('residual_model').perform(ctx)
+        params = params_file.perform(ctx)
         nodes = [Node(
             package='tb3_predictive_nav',
             executable='predictive_safety_filter',
             name='predictive_safety_filter',
             output='screen',
-            parameters=[{
-                'use_sim_time': False,
-                'max_vel_x': 0.18,
-                'min_vel_x': -0.16,
-                'max_vel_theta': 1.6,
-                'dyn_safe_dist': 0.26,
-                'stat_safe_dist': 0.19,
-            }],
+            parameters=[
+                {
+                    'max_vel_x': 0.18,
+                    'min_vel_x': -0.16,
+                    'max_vel_theta': 1.6,
+                    'dyn_safe_dist': 0.26,
+                    'stat_safe_dist': 0.19,
+                },
+                params,
+                {'use_sim_time': False},
+            ],
             remappings=[] if residual_mode == 'none' else [('/cmd_vel_raw', '/cmd_vel_residual')],
         )]
         if residual_mode != 'none':
