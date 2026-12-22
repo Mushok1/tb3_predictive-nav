@@ -281,6 +281,9 @@ def main() -> None:
         cands = [('default', defaults)] + [(f'trial{t.number}', t.params) for t in best]
         vfile = out_dir / f'validate_{vtag}.csv'
         new = not vfile.exists()
+        if not new:  # skip candidates already validated on these seeds
+            seen = {r['candidate'] for r in csv.DictReader(vfile.open())}
+            cands = [c for c in cands if c[0] not in seen]
         with vfile.open('a', newline='') as f:
             w = csv.writer(f)
             if new:
