@@ -3,3 +3,6 @@
 [validate] trial7     success 54.7% collision 26.6% timeout 18.8% t=16.7s score 0.213
 [I 2026-12-22 18:29:37,809] Using an existing study with `study_name='tune_v3'` instead of creating a new one.
 [I 2026-12-22 20:39:41,902] Using an existing study with `study_name='tune_v3'` instead of creating a new one.
+[validate] trial11    success 43.8% collision 29.7% timeout 26.6% t=17.3s score -0.001
+[validate] trial27    success 53.1% collision 20.3% timeout 26.6% t=17.6s score 0.314
+CHAIN3_DONE

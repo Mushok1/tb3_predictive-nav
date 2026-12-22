@@ -327,3 +327,18 @@ Per arena (success / collision / timeout out of 32):
 Conclusion: #7 holds up on new layouts (collisions roughly halved, ~16% faster), the gain comes
 mostly from the clutter arena. Narrow gaps remain hard for both. Next: real-robot A/B
 (current vs `config/real_candidates/tune_v3_trial007.yaml`) with the user present.
+
+### tune_v3 complete (22 Dec 2026)
+Search finished (28 trials). Held-out re-test, seeds 303/505, 64 goals each:
+
+| Config | Success | Collision | Timeout | Mean time | Score | gaps s/c/t | clutter s/c/t |
+|---|---|---|---|---|---|---|---|
+| Current real config | 39% | 50% | 11% | 19.9 s | -0.49 | 14/12/6 | 11/20/1 |
+| #7 (search best, +0.60) | 55% | 27% | 19% | 16.7 s | +0.21 | 13/9/10 | 22/8/2 |
+| #11 (search +0.41) | 44% | 30% | 27% | 17.3 s | -0.00 | 12/3/17 | 16/16/0 |
+| #27 (search +0.28) | 53% | 20% | 27% | 17.6 s | +0.31 | 14/5/13 | 20/8/4 |
+
+Over all 96 goals (search + re-test) #7 and #27 are practically tied (#7 ~+0.34, 23% collisions;
+#27 ~+0.30, 21% collisions). #7 reaches more goals and is faster; #27 hits boxes in the gaps arena
+less (5 vs 9 of 32) but times out more. Both beat the current config clearly. Real configs:
+`config/real_candidates/tune_v3_trial007.yaml`, `tune_v3_trial027.yaml`.
