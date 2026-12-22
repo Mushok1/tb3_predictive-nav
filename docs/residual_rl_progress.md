@@ -260,3 +260,53 @@ but have slightly more collisions. The remaining ~10-15% collisions are not fixa
 parameters. **Keep the default config.** Next ideas: analyse what the collisions are (robot moving
 vs. stopped and hit by a bouncing cylinder), and check whether the evaluator's 0.125 m LiDAR rule
 counts obstacles that hit a stationary robot.
+
+## Real robot, no premapping (17-18 Dec 2026) and tune_v3 — status at conclusion (22 Dec 2026)
+
+### What runs on the robot now (`real_predictive_nav.launch.py slam:=true`)
+| Area | Current state |
+|---|---|
+| Mapping | No premapping: live Cartographer (`config/tb3_slam_dynamic.lua`, forgets moving people faster, 1 s odom TF wait) |
+| Wi-Fi | Robot on ROS domain 31, `domain_bridge` on the laptop (`config/robot_bridge.yaml`, `bridge:=true`) sends each topic once |
+| Control | 20 Hz (= /odom rate), light MPPI 550 x 40 x 0.05 s; SLAM-mode transform_tolerance 1.0 s |
+| Margins | robot_radius 0.105, inflation 0.14, costmaps 2.5 cm, global planner radius 0.09; safety filter 0.16 / 0.14 / 0.12 m (0.12 = LiDAR floor) |
+| Moving obstacles | only tracks with speed >= 0.08 m/s AND travelled >= 0.20 m (`min_moving_speed`, `min_moving_travel`); LiDAR jitter made boxes / table legs "moving" |
+| Safety | `keyboard_estop` (SPACE stop, r release, Ctrl+C sends zero); filter logs override rate every 2 s |
+| Tools | `scripts/check_latency.py`, `scripts/sim_quick_check.sh`, `scripts/candidate_to_real.py` |
+
+Real-robot problems found and fixed, in order: laptop firewall (ufw) blocked the Pi; OpenCR motor power
+(bringup "Failed connection with Devices"); Cartographer map->odom lag aborted goals; people baked into
+the live map; 30 Hz overloaded the CPU on battery; Wi-Fi choked by per-subscriber DDS copies (scan
+0.5-2 Hz, TF 3-6 s late) -> bridge; static objects tracked as moving -> speed + travel rule; 5 cm
+costmap cells closed real gaps between boxes -> 2.5 cm.
+
+Open hardware note: the laptop often ran on battery (`/sys/class/power_supply/ADP1/online` = 0), which
+throttles the CPU and causes missed control cycles. Run tests with the charger connected.
+
+### tune_v3 (real config in simulation, unknown environments, "fastest" score)
+Set-up: `tune_nav.py --v3`, base `config/nav2_mppi_pred_simreal.yaml`, walls-only map, arenas
+`arena_gaps.world` (0.34 / 0.40 m gaps) + clutter (4 boxes, 4 bouncing cylinders), 32 goals per
+candidate, score = success 1 (+ <= 0.5 speed bonus), collision -2.
+
+**Incomplete**: stopped on 18 Dec at 16:43 (laptop shut down) after 9 of 28 trials; held-out validation
+did not run. Results so far (tuning seed only, one run each - not validated):
+
+| candidate | score | success | collision | timeout | mean time |
+|---|---|---|---|---|---|
+| **#7** | **+0.60** | **66%** | **16%** | 19% | 14.9 s |
+| #5 | +0.01 | 47% | 31% | 22% | 16.4 s |
+| #8 | -0.05 | 38% | 28% | 34% | 15.9 s |
+| #0 = current real config | -0.60 | 25% | 47% | 28% | 17.2 s |
+
+#7 vs current: stronger path-follow (19.8) and goal (18.5) weights, less steering noise (wz_std 0.28),
+lower temperature (0.20), inflation 0.113 / cost scaling 14.5, prediction horizon 1.08 s / cost_far 94,
+safety filter dyn 0.165 / stat 0.162. Real config ready: `config/real_candidates/tune_v3_trial007.yaml`
+(+ launch args printed by `scripts/candidate_to_real.py 7`). **Not yet tested on the robot.**
+
+### Next steps (when resumed)
+1. Resume tune_v3 (rerun the worker commands of `results/tune/tune_v3/run_chain.sh`; trials 9-10 are
+   marked FAIL) and run the held-out validation, or validate #7 directly:
+   `tune_nav.py --study tune_v3 --v3 --bench-seeds 303 505 --validate 1`.
+2. A/B test on the robot: current config vs #7, same start-relative goals
+   (`config/slam_relative_goals.yaml`), charger connected, tuning paused.
+3. Only then adopt the winner as the real default; `main` is untouched until the user decides.
