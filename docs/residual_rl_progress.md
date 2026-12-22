@@ -310,3 +310,20 @@ safety filter dyn 0.165 / stat 0.162. Real config ready: `config/real_candidates
 2. A/B test on the robot: current config vs #7, same start-relative goals
    (`config/slam_relative_goals.yaml`), charger connected, tuning paused.
 3. Only then adopt the winner as the real default; `main` is untouched until the user decides.
+
+### tune_v3 held-out re-test (22 Dec 2026)
+Current real config vs candidate #7, 64 goals each on obstacle layouts the search never saw
+(seeds 303/505; gaps + clutter arenas, 16 goals per arena per seed).
+
+| Config | Success | Collision | Timeout | Mean time | Score |
+|---|---|---|---|---|---|
+| Current real config | 39% | 50% | 11% | 19.9 s | -0.49 |
+| **#7** | **55%** | **27%** | 19% | **16.7 s** | **+0.21** |
+
+Per arena (success / collision / timeout out of 32):
+- gaps: current 14/12/6, #7 13/9/10 (about even; #7 trades collisions for timeouts)
+- clutter: current 11/20/1, #7 22/8/2 (clear win for #7)
+
+Conclusion: #7 holds up on new layouts (collisions roughly halved, ~16% faster), the gain comes
+mostly from the clutter arena. Narrow gaps remain hard for both. Next: real-robot A/B
+(current vs `config/real_candidates/tune_v3_trial007.yaml`) with the user present.
