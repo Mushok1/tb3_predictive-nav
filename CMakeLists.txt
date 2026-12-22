@@ -93,6 +93,11 @@ install(PROGRAMS
   RENAME keyboard_estop
 )
 install(PROGRAMS
+  tb3_predictive_nav/vision_obstacle_fusion.py
+  DESTINATION lib/${PROJECT_NAME}
+  RENAME vision_obstacle_fusion
+)
+install(PROGRAMS
   tb3_predictive_nav/estop.py
   DESTINATION lib/${PROJECT_NAME}
   RENAME estop

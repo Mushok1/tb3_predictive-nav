@@ -25,6 +25,9 @@ def _setup(context, *args, **kwargs):
     use_sim_time = (use_sim_time_str == 'true')
     policy_path = LaunchConfiguration('policy_path').perform(context)
     use_vo_shield = LaunchConfiguration('use_vo_shield').perform(context).strip().lower() == 'true'
+    enable_camera = LaunchConfiguration('enable_camera').perform(context).strip().lower() == 'true'
+    image_topic = LaunchConfiguration('image_topic').perform(context)
+    detector_backend = LaunchConfiguration('detector_backend').perform(context)
     rviz = LaunchConfiguration('rviz').perform(context)
     max_vel_x = float(LaunchConfiguration('max_vel_x').perform(context))
 
@@ -111,6 +114,22 @@ def _setup(context, *args, **kwargs):
             )
         )
 
+    if enable_camera:
+        nodes.append(
+            Node(
+                package='tb3_predictive_nav',
+                executable='vision_obstacle_fusion',
+                name='vision_obstacle_fusion',
+                output='screen',
+                parameters=[{
+                    'use_sim_time': use_sim_time,
+                    'image_topic': image_topic,
+                    'use_compressed': image_topic.endswith('/compressed'),
+                    'detector_backend': detector_backend,
+                }],
+            )
+        )
+
     return nodes
 
 
@@ -120,6 +139,9 @@ def generate_launch_description():
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('policy_path', default_value=default_policy),
         DeclareLaunchArgument('use_vo_shield', default_value='true'),
+        DeclareLaunchArgument('enable_camera', default_value='false'),
+        DeclareLaunchArgument('image_topic', default_value='/image_raw/compressed'),
+        DeclareLaunchArgument('detector_backend', default_value='auto'),
         DeclareLaunchArgument('max_vel_x', default_value='0.16'),
         DeclareLaunchArgument('rviz', default_value='true'),
         OpaqueFunction(function=_setup),

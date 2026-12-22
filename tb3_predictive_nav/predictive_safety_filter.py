@@ -166,6 +166,9 @@ class PredictiveSafetyFilterNode(Node):
         self.declare_parameter('track_timeout_sec', 0.60)
         self.declare_parameter('min_track_hits', 2)
         self.declare_parameter('min_moving_speed', 0.07)
+        self.declare_parameter('use_vision', True)
+        self.declare_parameter('vision_timeout_sec', 0.70)
+        self.declare_parameter('person_extra_margin', 0.04)
         self.declare_parameter('scan_crop_range', 1.35)
         self.declare_parameter('rate_hz', 20.0)
 
@@ -182,6 +185,9 @@ class PredictiveSafetyFilterNode(Node):
         self.track_timeout = float(self.get_parameter('track_timeout_sec').value)
         self.min_track_hits = int(self.get_parameter('min_track_hits').value)
         self.min_moving_speed = float(self.get_parameter('min_moving_speed').value)
+        self.use_vision = bool(self.get_parameter('use_vision').value)
+        self.vision_timeout = float(self.get_parameter('vision_timeout_sec').value)
+        self.person_extra_margin = float(self.get_parameter('person_extra_margin').value)
         self.scan_crop = float(self.get_parameter('scan_crop_range').value)
         rate_hz = float(self.get_parameter('rate_hz').value)
 
@@ -201,6 +207,9 @@ class PredictiveSafetyFilterNode(Node):
 
         self._tracks: List[Dict] = []
         self._last_track_wall = 0.0
+        self._vision_tracks: List[Dict] = []
+        self._vision_cam_pts = np.empty((0, 2), dtype=np.float64)
+        self._last_vision_wall = 0.0
         self._scan_pts_odom = np.empty((0, 2), dtype=np.float64)
         self._estop = False
 
@@ -208,6 +217,8 @@ class PredictiveSafetyFilterNode(Node):
         self.create_subscription(Twist, '/cmd_vel_raw', self._cmd_cb, 10)
         self.create_subscription(Odometry, '/odom', self._odom_cb, 20)
         self.create_subscription(String, '/tracked_obstacles/json', self._track_cb, 10)
+        if self.use_vision:
+            self.create_subscription(String, '/vision_obstacles/json', self._vision_cb, 10)
         self.create_subscription(LaserScan, '/scan', self._scan_cb, qos_profile_sensor_data)
 
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
@@ -251,6 +262,44 @@ class PredictiveSafetyFilterNode(Node):
             and math.hypot(float(tr.get('vx', 0.0)), float(tr.get('vy', 0.0))) >= self.min_moving_speed
         ]
         self._last_track_wall = time.monotonic()
+
+    def _vision_cb(self, msg: String) -> None:
+        try:
+            data = json.loads(msg.data)
+        except json.JSONDecodeError:
+            return
+        vtracks = []
+        for tr in data.get('tracks', []):
+            spd = math.hypot(float(tr.get('vx', 0.0)), float(tr.get('vy', 0.0)))
+            if int(tr.get('hits', 0)) >= 2 and spd >= self.min_moving_speed:
+                rad = max(float(tr.get('radius', 0.08)), 0.08)
+                if tr.get('label') == 'person':
+                    rad += self.person_extra_margin
+                vtracks.append({
+                    'x': float(tr['x']),
+                    'y': float(tr['y']),
+                    'vx': float(tr['vx']),
+                    'vy': float(tr['vy']),
+                    'radius': rad,
+                    'label': str(tr.get('label', 'object')),
+                })
+        self._vision_tracks = vtracks
+
+        # Convert LiDAR-blind cam_only low obstacles into a small ring of pseudo-scan points
+        # so the 20 Hz VO filter treats short boxes just like solid static obstacles!
+        pts_list: List[Tuple[float, float]] = []
+        for cp in data.get('cam_only_points', []):
+            cx, cy = float(cp['x']), float(cp['y'])
+            rad = max(float(cp.get('radius', 0.07)), 0.06)
+            pts_list.append((cx, cy))
+            for k in range(4):
+                ang = k * 0.5 * math.pi
+                pts_list.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
+        if pts_list:
+            self._vision_cam_pts = np.asarray(pts_list, dtype=np.float64)
+        else:
+            self._vision_cam_pts = np.empty((0, 2), dtype=np.float64)
+        self._last_vision_wall = time.monotonic()
 
     def _scan_cb(self, msg: LaserScan) -> None:
         if not self._has_odom:
@@ -303,8 +352,23 @@ class PredictiveSafetyFilterNode(Node):
             self.cmd_pub.publish(out)
             return
 
-        active_tracks = self._tracks if (now_w - self._last_track_wall) <= self.track_timeout else []
+        active_tracks = list(self._tracks) if (now_w - self._last_track_wall) <= self.track_timeout else []
         static_pts = self._filter_static_scan(active_tracks)
+
+        # Fuse fresh camera-based moving tracks (deduplicated vs LiDAR tracks) + LiDAR-blind low obstacles
+        if self.use_vision and (now_w - self._last_vision_wall) <= self.vision_timeout:
+            for vt in self._vision_tracks:
+                dup = any(
+                    math.hypot(vt['x'] - float(lt['x']), vt['y'] - float(lt['y'])) < 0.28
+                    for lt in active_tracks
+                )
+                if not dup:
+                    active_tracks.append(vt)
+            if self._vision_cam_pts.shape[0] > 0:
+                if static_pts.shape[0] > 0:
+                    static_pts = np.vstack((static_pts, self._vision_cam_pts))
+                else:
+                    static_pts = self._vision_cam_pts
 
         # When Nav2 commands full stop (goal reached or idle reset), pass (0, 0) through
         # unless a moving obstacle is directly converging within imminent range (< 0.19 m).

@@ -120,6 +120,17 @@ Visualization Manager:
         Reliability Policy: Reliable
         Value: /tracked_obstacles/markers
       Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Vision Obstacles (Cam V2 + LiDAR)
+      Namespaces: {}
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /vision_obstacles/markers
+      Value: true
   Enabled: true
   Global Options:
     Background Color: 36; 38; 44
