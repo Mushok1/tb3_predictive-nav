@@ -1,0 +1,16 @@
+# 6-leg tight-corridor speed & 90-deg turn-entry course in tight_corridor_35cm.world (~16.5 m total).
+# Every chamber is separated ONLY by 35 / 36 / 38 / 40 cm corridors (zero wider bypasses).
+# Specifically stresses:
+#   Leg 1: Straight entry & fast pass through 35 cm corridor
+#   Leg 2: Sharp 90-deg LEFT turn from facing East directly into 36 cm corridor
+#   Leg 3: Sharp 90-deg LEFT turn from facing North directly into 38 cm corridor
+#   Leg 4: Sharp 90-deg LEFT turn from facing West directly into 40 cm corridor
+#   Leg 5: Sharp 90-deg LEFT turn from facing South directly into 35 cm corridor
+#   Leg 6: 180-deg turn + 35 cm corridor + 90-deg RIGHT turn directly into 40 cm corridor
+goals:
+  - {start_x: -1.15, start_y: -1.175, start_yaw:  0.00, x:  0.90, y: -1.175, yaw:  0.00, shortest_path_m: 2.05}
+  - {start_x:  0.90, start_y: -1.175, start_yaw:  0.00, x:  1.25, y:  0.900, yaw:  1.57, shortest_path_m: 2.25}
+  - {start_x:  1.25, start_y:  0.900, start_yaw:  1.57, x: -0.85, y:  1.250, yaw:  3.14, shortest_path_m: 2.25}
+  - {start_x: -0.85, start_y:  1.250, start_yaw:  3.14, x: -1.20, y: -0.850, yaw: -1.57, shortest_path_m: 2.25}
+  - {start_x: -1.20, start_y: -0.850, start_yaw: -1.57, x:  1.25, y: -1.175, yaw:  0.00, shortest_path_m: 2.65}
+  - {start_x:  1.25, start_y: -1.175, start_yaw:  0.00, x: -1.20, y:  1.250, yaw:  1.57, shortest_path_m: 4.88}

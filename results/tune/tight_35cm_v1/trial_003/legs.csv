@@ -1,0 +1,7 @@
+goal_idx,target_x,target_y,target_yaw,nav2_status,collision,success,elapsed_sec,shortest_path_m,path_length_m,effective_speed_mps,corridor_speed_mps,hesitation_ratio,reverse_ratio,angular_jitter,min_body_clearance_m,final_dist_m,final_yaw_err
+1,0.9,-1.175,0.0,SUCCEEDED,False,True,10.0,2.05,1.868,0.205,0.191,0.0203,0.0,0.0152,0.069,0.189,0.019
+2,1.25,0.9,1.57,SUCCEEDED,False,True,11.1,2.25,2.066,0.2027,0.1865,0.0092,0.0,0.0376,0.041,0.16,0.017
+3,-0.85,1.25,3.14,ABORTED,False,False,18.2,2.25,1.87,0.1236,0.076,0.4981,0.052,0.0726,0.0243,0.619,1.31
+4,-1.2,-0.85,-1.57,SUCCEEDED,False,True,11.1,2.25,2.063,0.2027,0.191,0.0213,0.0,0.0422,0.0421,0.166,0.158
+5,1.25,-1.175,0.0,SUCCEEDED,False,True,13.4,2.65,2.464,0.1978,0.1909,0.0203,0.0,0.0392,0.04,0.219,0.073
+6,-1.2,1.25,1.57,SUCCEEDED,False,True,30.3,4.88,4.578,0.1611,0.1399,0.2209,0.083,0.0442,0.043,0.203,0.0

@@ -65,6 +65,14 @@ def _setup(context, *args, **kwargs):
         pool_size = 0
         if params_file == os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml'):
             params_file = _pkg_asset(pkg_self, 'config', 'nav2_mppi_maze_10x10.yaml')
+    elif scenario == 'tight_35cm':
+        world = _pkg_asset(pkg_self, 'worlds', 'tight_corridor_35cm.world')
+        map_yaml = _pkg_asset(pkg_self, 'maps', 'tight_corridor_35cm.yaml')
+        include_fixed_boxes = True
+        num_obstacles = 0
+        pool_size = 0
+        if params_file == os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml'):
+            params_file = _pkg_asset(pkg_self, 'config', 'nav2_mppi_tight_35cm.yaml')
     else:
         world = _pkg_asset(pkg_self, 'worlds', 'arena_3x3.world')
         map_yaml = _pkg_asset(pkg_self, 'maps', 'arena_3x3.yaml')
