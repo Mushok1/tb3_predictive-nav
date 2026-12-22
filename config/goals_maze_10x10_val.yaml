@@ -1,0 +1,12 @@
+# Held-out 8-leg validation course for the 10x10 m static maze (~52.0 m total, 0.1% overlap with tune).
+# Covers unseen East, Southeast, Northeast, North, and Northwest corridors including an 18.95 m leg.
+# Every start & goal point is a verified cell center (>= 0.39 m clearance from all walls).
+goals:
+  - {start_x:  1.70, start_y:  1.70, start_yaw:  0.00, x:  3.58, y: -1.98, yaw: -1.57, shortest_path_m:  7.26}
+  - {start_x:  3.58, start_y: -1.98, start_yaw: -1.57, x:  4.53, y: -4.57, yaw:  3.14, shortest_path_m:  3.57}
+  - {start_x:  4.53, start_y: -4.57, start_yaw:  3.14, x:  0.76, y: -1.10, yaw:  1.57, shortest_path_m:  6.05}
+  - {start_x:  0.76, start_y: -1.10, start_yaw:  1.57, x:  0.76, y: -0.18, yaw:  0.00, shortest_path_m:  0.90}
+  - {start_x:  0.76, start_y: -0.18, start_yaw:  0.00, x:  2.64, y:  0.76, yaw:  1.57, shortest_path_m:  2.45}
+  - {start_x:  2.64, start_y:  0.76, start_yaw:  1.57, x:  4.53, y:  4.53, yaw:  3.14, shortest_path_m: 18.95}
+  - {start_x:  4.53, start_y:  4.53, start_yaw:  3.14, x:  0.76, y:  4.53, yaw:  3.14, shortest_path_m:  4.33}
+  - {start_x:  0.76, start_y:  4.53, start_yaw:  3.14, x: -4.57, y:  4.57, yaw: -1.57, shortest_path_m:  8.45}

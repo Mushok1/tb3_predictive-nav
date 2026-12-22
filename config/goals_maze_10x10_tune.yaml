@@ -1,0 +1,13 @@
+# Fast, diverse 8-leg tuning course for the 10x10 m static maze (~29.8 m total, ~3.5-5 min/trial).
+# Covers tight 0.74-0.88 m corridors, consecutive 90-deg bends, S-curves, and a 180-deg reversal.
+# Every start & goal point is a verified cell center (>= 0.38 m clearance from all walls).
+# Corridor overlap with goals_maze_10x10_val.yaml is 0.1%.
+goals:
+  - {start_x: -1.10, start_y: -1.10, start_yaw:  0.00, x: -0.18, y: -4.57, yaw:  3.14, shortest_path_m: 4.45}
+  - {start_x: -0.18, start_y: -4.57, start_yaw:  3.14, x: -3.71, y: -1.98, yaw:  1.57, shortest_path_m: 4.80}
+  - {start_x: -3.71, start_y: -1.98, start_yaw:  1.57, x: -3.71, y: -0.18, yaw:  0.00, shortest_path_m: 2.51}
+  - {start_x: -3.71, start_y: -0.18, start_yaw:  0.00, x: -1.98, y:  0.76, yaw:  1.57, shortest_path_m: 2.14}
+  - {start_x: -1.98, start_y:  0.76, start_yaw:  1.57, x: -1.10, y:  2.64, yaw:  0.00, shortest_path_m: 2.22}
+  - {start_x: -1.10, start_y:  2.64, start_yaw:  0.00, x:  1.70, y:  1.70, yaw:  3.14, shortest_path_m: 4.00}
+  - {start_x:  1.70, start_y:  1.70, start_yaw:  3.14, x: -1.98, y:  0.76, yaw: -1.57, shortest_path_m: 5.73}
+  - {start_x: -1.98, start_y:  0.76, start_yaw: -1.57, x: -4.57, y: -1.98, yaw: -1.57, shortest_path_m: 3.97}
