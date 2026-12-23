@@ -3,6 +3,7 @@
 # own Gazebo port; never reaches the real robot). The goal evaluator then drives the robot through the
 # arena's goals and writes results/gui_tests/<cand>_<arena>_s<seed>.csv.
 #   scripts/sim_view.sh <candidate: default|7|27|...> <arena: gaps|clutter> [seed=303] [goals=16]
+# Env PARAMS_OVERRIDE=<yaml> uses another params file (relative to the package) with that candidate's horizon.
 # Stop with Ctrl+C (or close and run scripts/sim_view.sh stop).
 cd "$(dirname "$0")/.." || exit 1
 PKG=$PWD
@@ -31,6 +32,7 @@ import optuna; optuna.logging.set_verbosity(40)
 s=optuna.load_study(study_name='tune_v3', storage='sqlite:///$D/study.db')
 print(s.trials[$CAND].params['horizon_sec'])")
 fi
+[ -n "$PARAMS_OVERRIDE" ] && PARAMS=$PARAMS_OVERRIDE
 [ -f "$PARAMS" ] || { echo "no params file $PARAMS"; exit 1; }
 
 case "$ARENA" in

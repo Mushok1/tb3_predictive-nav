@@ -81,10 +81,21 @@ def select_safe_velocity(
     dyn_safe_dist: float,
     stat_safe_dist: float,
     stat_hard_dist: float,
+    narrow_dist: float = 0.0,
+    narrow_v: float = 0.0,
 ) -> Tuple[float, float, bool]:
-    """Pure vectorized Space-Time VO selector returning (v_out, w_out, intervened)."""
-    vs = np.concatenate(([v_nav], grid_v))
-    ws = np.concatenate(([w_nav], grid_w))
+    """Pure vectorized Space-Time VO selector returning (v_out, w_out, intervened).
+
+    Narrow-passage mode (narrow_dist > 0): a candidate whose static clearance is below
+    stat_safe_dist but still >= narrow_dist is allowed when it drives slowly (|v| <= narrow_v),
+    so the robot can creep through gaps narrower than 2 * stat_safe_dist. Nav2's own heading at
+    the narrow speed is added as a candidate so the filter slows the robot instead of steering it.
+    """
+    narrow = narrow_dist > 0.0 and narrow_v > 0.0
+    extra_v = [float(np.clip(v_nav, -narrow_v, narrow_v))] if narrow else []
+    extra_w = [w_nav] if narrow else []
+    vs = np.concatenate(([v_nav], extra_v, grid_v))
+    ws = np.concatenate(([w_nav], extra_w, grid_w))
     n_cand = vs.shape[0]
 
     xs, ys = rollout_unicycle(rx, ry, ryaw, vs, ws, dyn_times)  # (C, K)
@@ -119,12 +130,16 @@ def select_safe_velocity(
         dist_s = np.hypot(dx_s, dy_s)
         min_stat = np.min(dist_s, axis=(1, 2))
 
+    stat_ok = min_stat >= stat_safe_dist
+    if narrow:
+        stat_ok |= (min_stat >= narrow_dist) & (np.abs(vs) <= narrow_v + 1e-6)
+
     # 3. Pass through Nav2 command untouched whenever it is space-time safe
-    if min_dyn[0] >= dyn_safe_dist and min_stat[0] >= stat_safe_dist:
+    if min_dyn[0] >= dyn_safe_dist and stat_ok[0]:
         return float(v_nav), float(w_nav), False
 
     # 4. Otherwise pick the closest safe candidate to (v_nav, w_nav)
-    safe_mask = (min_dyn >= dyn_safe_dist) & (min_stat >= stat_safe_dist)
+    safe_mask = (min_dyn >= dyn_safe_dist) & stat_ok
     if np.any(safe_mask):
         idxs = np.flatnonzero(safe_mask)
         dv = vs[idxs] - v_nav
@@ -163,6 +178,10 @@ class PredictiveSafetyFilterNode(Node):
         self.declare_parameter('cmd_timeout_sec', 0.45)
         self.declare_parameter('track_timeout_sec', 0.60)
         self.declare_parameter('min_track_hits', 2)
+        # Narrow passages: below stat_safe_dist but >= narrow_dist the robot may still creep at
+        # <= narrow_speed (0 = off). Lets it pass gaps narrower than 2 * stat_safe_dist.
+        self.declare_parameter('narrow_dist', 0.0)  # e.g. 0.135; off until validated
+        self.declare_parameter('narrow_speed', 0.07)
         # Tracks slower than this are NOT treated as moving obstacles (real LiDAR jitter gives static
         # boxes 0.03-0.08 m/s of fake speed); their scan points stay in the static check instead.
         self.declare_parameter('min_dyn_speed', 0.0)
@@ -179,6 +198,8 @@ class PredictiveSafetyFilterNode(Node):
         self.dyn_safe_dist = float(self.get_parameter('dyn_safe_dist').value)
         self.stat_safe_dist = float(self.get_parameter('stat_safe_dist').value)
         self.stat_hard_dist = float(self.get_parameter('stat_hard_dist').value)
+        self.narrow_dist = float(self.get_parameter('narrow_dist').value)
+        self.narrow_speed = float(self.get_parameter('narrow_speed').value)
         self.cmd_timeout = float(self.get_parameter('cmd_timeout_sec').value)
         self.track_timeout = float(self.get_parameter('track_timeout_sec').value)
         self.min_track_hits = int(self.get_parameter('min_track_hits').value)
@@ -214,7 +235,8 @@ class PredictiveSafetyFilterNode(Node):
         self.get_logger().info(
             f'PredictiveSafetyFilter ready ({rate_hz:.0f} Hz) | '
             f'v=[{self.v_min:.2f}, {self.v_max:.2f}] w=±{self.w_max:.1f} | '
-            f'dyn_safe={self.dyn_safe_dist:.2f}m stat_safe={self.stat_safe_dist:.2f}m'
+            f'dyn_safe={self.dyn_safe_dist:.2f}m stat_safe={self.stat_safe_dist:.2f}m '
+            f'narrow={self.narrow_dist:.3f}m@{self.narrow_speed:.2f}m/s'
         )
 
     def _cmd_cb(self, msg: Twist) -> None:
@@ -326,6 +348,8 @@ class PredictiveSafetyFilterNode(Node):
             dyn_safe_dist=self.dyn_safe_dist,
             stat_safe_dist=self.stat_safe_dist,
             stat_hard_dist=self.stat_hard_dist,
+            narrow_dist=self.narrow_dist,
+            narrow_v=self.narrow_speed,
         )
 
         out = Twist()
