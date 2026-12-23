@@ -360,3 +360,16 @@ Gazebo ground truth; LiDAR < 0.125 m logged as near_miss). Run headless, nice 19
 - Timeouts: the robot usually travelled 2-6 m in 60 s for a ~2.5 m goal, i.e. it dithers / turns back
   in front of the gaps (cylinders patrol through them) rather than being blocked by the gap width.
 - 4 timeouts of #27 (seed 505) had 0 m path: the stuck-after-reset harness glitch, not navigation.
+
+## Real robot 23 Dec 2026: hesitating in front of boxes (fix cbc0371, not yet tested on the robot)
+- Network: phone hotspot "Test_c" gave 0.2-1.4 s RTT / 40 % loss -> stale TF, RViz errors. ufw blocked DDS
+  (domain 31 ports) after the network change; fix: `sudo ufw allow proto udp to any port 14900:15399`.
+  Laptop-hotspot option (TB3_Lab, netplan file 60-tb3-hotspot.yaml on the Pi) was being set up.
+- Run 18:44 (#7, static boxes only, tracks 0): 8/24 goals, 12 aborts; filter overrode up to 100 % of ticks with
+  full stops; controller missed 3160 cycles (laptop in power-saver).
+- Cause: planner radius 0.09 + tiny inflation routed through 0.2-0.3 m box gaps the filter (stat_safe 0.16)
+  refuses; 1 Hz replanning flip-flopped gap vs around.
+- Fix (real configs only): global robot_radius = stat_safe_dist (0.14 / 0.16 / 0.19), global inflation 0.35 @ 5,
+  local inflation 0.25; new BT navigate_to_pose_commit.xml (real default via bt_xml arg): replan only on goal
+  change, blocked path, or every 5 s. Sim check: BT loads and drives.
+- Next: re-test on the robot (performance power profile), A = current vs B = #7.
