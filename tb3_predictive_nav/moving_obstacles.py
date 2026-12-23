@@ -76,6 +76,14 @@ GAPS_BOXES: List[Tuple[float, float, float, float]] = [
     (0.0, 0.85, 0.28, 0.28),
     (0.75, -0.75, 0.28, 0.28),
 ]
+# arena_gaps_wide: same layout, gaps widened to 0.40 m (x = -0.68) and 0.45 m (x = 0.36)
+GAPS_WIDE_BOXES: List[Tuple[float, float, float, float]] = [
+    (-1.19, 0.0, 0.62, 0.30),
+    (-0.1725, 0.0, 0.615, 0.30),
+    (1.0425, 0.0, 0.915, 0.30),
+    (0.0, 0.85, 0.28, 0.28),
+    (0.75, -0.75, 0.28, 0.28),
+]
 # Patrol lanes for arena_gaps: two along the box row, two straight THROUGH the gaps
 PATROL_LANES_GAPS = [
     ((-0.68, -1.20), (-0.68,  1.20)),  # through the 0.34 m gap
@@ -151,7 +159,7 @@ class MovingObstaclesNode(Node):
         self.declare_parameter('max_speed', 0.20)
         self.declare_parameter('seed', 42)
         self.declare_parameter('mode', 'bounce')  # 'bounce' or 'patrol'
-        self.declare_parameter('world_preset', 'auto')  # 'auto', 'crossroads', 'slalom', 'gaps'
+        self.declare_parameter('world_preset', 'auto')  # 'auto', 'crossroads', 'slalom', 'gaps', 'gaps_wide'
         self.declare_parameter('include_fixed_boxes', True)
         self.declare_parameter('cylinder_radius', 0.08)
         self.declare_parameter('cylinder_height', 0.40)
@@ -179,6 +187,8 @@ class MovingObstaclesNode(Node):
 
         if self.world_preset == 'gaps':
             self.fixed_boxes = GAPS_BOXES
+        elif self.world_preset == 'gaps_wide':
+            self.fixed_boxes = GAPS_WIDE_BOXES
         else:
             self.fixed_boxes = FIXED_BOXES if self.include_fixed_boxes else []
         self.rng = random.Random(self.seed)
@@ -242,7 +252,7 @@ class MovingObstaclesNode(Node):
                 lanes = list(PATROL_LANES_CROSSROADS)
             elif self.world_preset == 'slalom':
                 lanes = list(PATROL_LANES_SLALOM)
-            elif self.world_preset == 'gaps':
+            elif self.world_preset in ('gaps', 'gaps_wide'):
                 lanes = list(PATROL_LANES_GAPS)
                 self.rng.shuffle(lanes)
             else:
@@ -525,6 +535,8 @@ class MovingObstaclesNode(Node):
                 }
                 for obs in self.obstacles
             ],
+            # static boxes (cx, cy, size_x, size_y), for exact contact checks in the goal evaluator
+            'boxes': [list(bx) for bx in self.fixed_boxes],
         }
         gt_msg = String()
         gt_msg.data = json.dumps(payload)

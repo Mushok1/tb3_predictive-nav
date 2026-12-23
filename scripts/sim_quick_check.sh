@@ -2,7 +2,8 @@
 # Quick headless sim check of a params file (isolated ROS domain 77, own Gazebo port; never reaches
 # the real robot). Dense arena: static boxes + 5 bouncing cylinders, seed 909.
 #   scripts/sim_quick_check.sh <tag> <params_file> [goals=3] [out_dir=/tmp/tb3_quick_check]
-# Env overrides: SIM_ARGS (launch args replacing the default arena args), GOALS_FILE (evaluator --goals)
+# Env overrides: SIM_ARGS (launch args replacing the default arena args), GOALS_FILE (evaluator --goals),
+# EVAL_ARGS (extra goal_evaluator args, e.g. "--collision-mode body")
 # Prints the goal summary, missed control cycles and safety-filter override lines; logs in out_dir.
 TAG=${1:?tag}; PARAMS=${2:?params_file}; GOALS=${3:-3}; OUT=${4:-/tmp/tb3_quick_check}
 mkdir -p "$OUT"
@@ -17,7 +18,7 @@ setsid ros2 launch tb3_predictive_nav week6_pred.launch.py gui:=false rviz:=fals
 LP=$!
 t=0; until [ "$(grep -c 'Managed nodes are active' "$L")" -ge 2 ] || [ $t -gt 150 ]; do sleep 2; t=$((t+2)); done
 sleep 5
-timeout $((GOALS * 90)) ros2 run tb3_predictive_nav goal_evaluator "${GOAL_ARGS[@]}" --num-trials "$GOALS" --timeout 60 \
+timeout $((GOALS * 90)) ros2 run tb3_predictive_nav goal_evaluator "${GOAL_ARGS[@]}" --num-trials "$GOALS" --timeout 60 $EVAL_ARGS \
   --out "$OUT/$TAG.csv" --ros-args -p use_sim_time:=true 2>&1 | grep Summary
 kill -INT -$LP 2>/dev/null; sleep 8; kill -9 -$LP 2>/dev/null
 # anything left in domain 77 (only this script's sim)

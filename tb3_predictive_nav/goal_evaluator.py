@@ -9,6 +9,7 @@ and writes a per-trial CSV summary.
 
 import argparse
 import csv
+import json
 import math
 import os
 import time
@@ -20,7 +21,7 @@ import rclpy
 from action_msgs.msg import GoalStatus
 from ament_index_python.packages import get_package_share_directory
 from gazebo_msgs.msg import EntityState
-from gazebo_msgs.srv import SetEntityState
+from gazebo_msgs.srv import GetEntityState, SetEntityState
 from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, Twist
 from nav2_msgs.action import NavigateToPose
 from nav2_msgs.srv import ClearEntireCostmap
@@ -29,6 +30,7 @@ from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import LaserScan
+from std_msgs.msg import String
 from tb3_predictive_nav.paths import pkg_src_dir
 
 
@@ -48,10 +50,26 @@ def yaw_to_quaternion(yaw: float):
 
 
 class GoalEvaluator(Node):
-    def __init__(self, collision_dist: float, stop_on_collision: bool = True):
+    # Inner arena walls (3 x 3 m arenas): (cx, cy, size_x, size_y)
+    ARENA_WALLS = [(0.0, 1.55, 3.2, 0.10), (0.0, -1.55, 3.2, 0.10),
+                   (1.55, 0.0, 0.10, 3.0), (-1.55, 0.0, 0.10, 3.0)]
+
+    def __init__(self, collision_dist: float, stop_on_collision: bool = True,
+                 collision_mode: str = 'lidar', body_radius: float = 0.105, contact_margin: float = 0.01):
         super().__init__('goal_evaluator')
         self.collision_dist = collision_dist
         self.stop_on_collision = stop_on_collision
+        # 'lidar': collision = LiDAR range < collision_dist (strict, the historic metric).
+        # 'body' (sim only): collision = true robot body (circle of body_radius at the Gazebo pose)
+        # within contact_margin of a box, wall or cylinder (ground truth); LiDAR < collision_dist is
+        # then only logged as a near miss.
+        self.collision_mode = collision_mode
+        self.body_radius = body_radius
+        self.contact_margin = contact_margin
+        self._gt = None
+        self._min_body = float('inf')
+        self._near_miss = False
+        self._body_pending = False
         self._client = ActionClient(self, NavigateToPose, 'navigate_to_pose')
         self._cmd_vel_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self._init_pose_pub = self.create_publisher(PoseWithCovarianceStamped, '/initialpose', 10)
@@ -71,6 +89,50 @@ class GoalEvaluator(Node):
         self.create_subscription(Odometry, '/odom', self._odom_cb, 20)
         self.create_subscription(LaserScan, '/scan', self._scan_cb, qos_profile_sensor_data)
         self.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', self._amcl_cb, 10)
+        self.create_subscription(String, '/sim_obstacles/ground_truth', self._gt_cb, 10)
+        self._get_state_cli = self.create_client(GetEntityState, '/gazebo/get_entity_state')
+        self.create_timer(0.05, self._body_tick)  # 20 Hz wall; robot moves <= 1.1 cm per tick
+
+    def _gt_cb(self, msg: String) -> None:
+        try:
+            self._gt = json.loads(msg.data)
+        except ValueError:
+            pass
+
+    @staticmethod
+    def _rect_dist(px, py, cx, cy, sx, sy) -> float:
+        dx = max(abs(px - cx) - sx / 2.0, 0.0)
+        dy = max(abs(py - cy) - sy / 2.0, 0.0)
+        return math.hypot(dx, dy)
+
+    def _body_clearance(self, px: float, py: float) -> float:
+        d = min(self._rect_dist(px, py, *w) for w in self.ARENA_WALLS)
+        gt = self._gt or {}
+        for b in gt.get('boxes', []):
+            d = min(d, self._rect_dist(px, py, *b))
+        for o in gt.get('obstacles', []):
+            d = min(d, math.hypot(px - o['x'], py - o['y']) - float(o.get('radius', 0.1)))
+        return d - self.body_radius
+
+    def _body_tick(self) -> None:
+        if not self._tracking or self._body_pending or not self._get_state_cli.service_is_ready():
+            return
+        req = GetEntityState.Request()
+        req.name = os.environ.get('TURTLEBOT3_MODEL', 'burger')
+        req.reference_frame = 'world'
+        self._body_pending = True
+        self._get_state_cli.call_async(req).add_done_callback(self._body_done)
+
+    def _body_done(self, fut) -> None:
+        self._body_pending = False
+        res = fut.result()
+        if res is None or not res.success or not self._tracking:
+            return
+        p = res.state.pose.position
+        clr = self._body_clearance(p.x, p.y)
+        self._min_body = min(self._min_body, clr)
+        if self.collision_mode == 'body' and clr < self.contact_margin:
+            self._collision = True
 
     def _amcl_cb(self, msg: PoseWithCovarianceStamped) -> None:
         self._amcl_xy = (msg.pose.pose.position.x, msg.pose.pose.position.y)
@@ -101,13 +163,17 @@ class GoalEvaluator(Node):
         if scan_min < self._min_clearance:
             self._min_clearance = scan_min
         if scan_min < self.collision_dist:
-            self._collision = True
+            self._near_miss = True
+            if self.collision_mode == 'lidar':
+                self._collision = True
 
     def _reset_metrics(self) -> None:
         self._prev_xy = None
         self._path_length = 0.0
         self._min_clearance = float('inf')
         self._collision = False
+        self._min_body = float('inf')
+        self._near_miss = False
 
     def _stop_robot(self) -> None:
         self._cmd_vel_pub.publish(Twist())
@@ -230,6 +296,8 @@ class GoalEvaluator(Node):
                 'elapsed_sec': 0.0,
                 'path_length_m': 0.0,
                 'min_clearance_m': self._min_clearance,
+                'min_body_clearance_m': -1.0,
+                'near_miss': False,
             }
 
         result_future = goal_handle.get_result_async()
@@ -279,6 +347,8 @@ class GoalEvaluator(Node):
             'elapsed_sec': round(elapsed_sec, 2),
             'path_length_m': round(self._path_length, 3),
             'min_clearance_m': round(self._min_clearance, 3) if math.isfinite(self._min_clearance) else -1.0,
+            'min_body_clearance_m': round(self._min_body, 3) if math.isfinite(self._min_body) else -1.0,
+            'near_miss': self._near_miss,
         }
 
 
@@ -296,6 +366,13 @@ def main(args=None) -> None:
     parser.add_argument('--out', default='', help='Output CSV path (default: results/eval_<timestamp>.csv)')
     parser.add_argument('--collision-dist', type=float, default=0.125,
                         help='LiDAR range (m) below which a collision is recorded (default: 0.125)')
+    parser.add_argument('--collision-mode', choices=['lidar', 'body'], default='lidar',
+                        help="'lidar' (default): LiDAR < collision-dist is a collision; 'body' (sim only): "
+                             'only true body contact from Gazebo ground truth counts, LiDAR < collision-dist '
+                             'is logged as near_miss')
+    parser.add_argument('--body-radius', type=float, default=0.105, help='robot body radius (m) for body mode')
+    parser.add_argument('--contact-margin', type=float, default=0.01,
+                        help='body clearance (m) below which body mode records a collision')
     parser.add_argument('--timeout', type=float, default=60.0,
                         help='Per-goal timeout in seconds (default: 60.0)')
     parser.add_argument('--num-trials', type=int, default=0,
@@ -322,7 +399,9 @@ def main(args=None) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
     rclpy.init(args=ros_args)
-    node = GoalEvaluator(collision_dist=parsed.collision_dist, stop_on_collision=True)
+    node = GoalEvaluator(collision_dist=parsed.collision_dist, stop_on_collision=True,
+                         collision_mode=parsed.collision_mode, body_radius=parsed.body_radius,
+                         contact_margin=parsed.contact_margin)
     use_sim_time = bool(node.get_parameter('use_sim_time').value)
     do_sim_reset = use_sim_time and (not parsed.no_sim_reset)
 
@@ -348,7 +427,8 @@ def main(args=None) -> None:
             node.get_logger().info(
                 f'Goal {idx:2d}/{len(goals)} [{verdict}] status={row["nav2_status"]} '
                 f'coll={row["collision"]} t={row["elapsed_sec"]:.1f}s '
-                f'len={row["path_length_m"]:.2f}m min_clr={row["min_clearance_m"]:.3f}m'
+                f'len={row["path_length_m"]:.2f}m min_clr={row["min_clearance_m"]:.3f}m '
+                f'body_clr={row["min_body_clearance_m"]:.3f}m near_miss={row["near_miss"]}'
             )
 
             # Keep trials independent in simulation: if collision/failure occurred, reset Burger upright
