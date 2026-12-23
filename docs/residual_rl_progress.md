@@ -342,3 +342,21 @@ Over all 96 goals (search + re-test) #7 and #27 are practically tied (#7 ~+0.34,
 #27 ~+0.30, 21% collisions). #7 reaches more goals and is faster; #27 hits boxes in the gaps arena
 less (5 vs 9 of 32) but times out more. Both beat the current config clearly. Real configs:
 `config/real_candidates/tune_v3_trial007.yaml`, `tune_v3_trial027.yaml`.
+
+## Wide-gap arena + body-contact collisions (23 Dec 2026)
+Arena `arena_gaps_wide.world` (gaps 0.40 / 0.45 m, 2 patrolling cylinders), seeds 303/505, 16 goals each,
+`goal_evaluator --collision-mode body` (collision = robot body (r 0.105) within 1 cm of a box/wall/cylinder,
+Gazebo ground truth; LiDAR < 0.125 m logged as near_miss). Run headless, nice 19, 4 cores.
+
+| Config | Success | Collision | Timeout | Near-miss | Mean time |
+|---|---|---|---|---|---|
+| current real config | 18/32 | 5 | 9 | 17 | 30.0 s |
+| #7 | 18/32 | 7 | 7 | 11 | 22.4 s |
+| #27 | 15/32 | 4 | 13 | 7 | 24.4 s |
+| #7 + narrow mode + centring inflation | 17/32 | 6 | 9 | 12 | 25.0 s |
+
+- No config is clearly better at 32 goals; #7 is fastest. Narrow mode gives nothing once gaps are 0.40 m+.
+- Collisions are grazes (body clearance 0.007-0.010 m, a few slightly negative), mostly mid-route.
+- Timeouts: the robot usually travelled 2-6 m in 60 s for a ~2.5 m goal, i.e. it dithers / turns back
+  in front of the gaps (cylinders patrol through them) rather than being blocked by the gap width.
+- 4 timeouts of #27 (seed 505) had 0 m path: the stuck-after-reset harness glitch, not navigation.

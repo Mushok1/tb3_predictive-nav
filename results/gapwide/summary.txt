@@ -1,0 +1,5 @@
+default    n=32 success 18 collision 5 timeout 9 near_miss 17 mean_time 30.0s
+t7         n=32 success 18 collision 7 timeout 7 near_miss 11 mean_time 22.4s
+t27        n=32 success 15 collision 4 timeout 13 near_miss 7 mean_time 24.4s
+t7_narrow  n=32 success 17 collision 6 timeout 9 near_miss 12 mean_time 25.0s
+GAPWIDE_DONE
