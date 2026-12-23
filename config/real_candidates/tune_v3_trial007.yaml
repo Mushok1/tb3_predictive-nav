@@ -244,7 +244,7 @@ local_costmap:
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
         cost_scaling_factor: 14.5402
-        inflation_radius: 0.1133
+        inflation_radius: 0.25  # 23 Dec: MPPI sees cost before the filter's static distance
       predicted_layer:
         plugin: tb3_predictive_nav::PredictedObstaclesLayer
         enabled: true
@@ -262,7 +262,7 @@ global_costmap:
       global_frame: map
       robot_base_frame: base_link
       use_sim_time: false
-      robot_radius: 0.09
+      robot_radius: 0.16  # 23 Dec: planner only routes through gaps the safety filter allows
       resolution: 0.025
       track_unknown_space: true
       plugins:
@@ -273,8 +273,8 @@ global_costmap:
         map_subscribe_transient_local: true
       inflation_layer:
         plugin: nav2_costmap_2d::InflationLayer
-        cost_scaling_factor: 14.5402
-        inflation_radius: 0.1133
+        cost_scaling_factor: 5.0  # 23 Dec: planner only routes through gaps the safety filter allows
+        inflation_radius: 0.35  # 23 Dec: planner only routes through gaps the safety filter allows
       predicted_layer:
         plugin: tb3_predictive_nav::PredictedObstaclesLayer
         enabled: true

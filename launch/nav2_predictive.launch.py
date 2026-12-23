@@ -27,7 +27,8 @@ def generate_launch_description():
     default_map = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
     default_params = os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml')
     rviz_config = os.path.join(pkg_self, 'config', 'tb3_predictive_nav.rviz')
-    bt_xml = os.path.join(pkg_self, 'config', 'navigate_to_pose_predictive.xml')
+    bt_xml = LaunchConfiguration('bt_xml')
+    default_bt_xml = os.path.join(pkg_self, 'config', 'navigate_to_pose_predictive.xml')
 
     configured_params = ParameterFile(
         RewrittenYaml(
@@ -161,6 +162,7 @@ def generate_launch_description():
         DeclareLaunchArgument('params_file', default_value=default_params),
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('slam', default_value='false'),
+        DeclareLaunchArgument('bt_xml', default_value=default_bt_xml),
         localization_cmd,
         slam_cmd,
         *nav_nodes,

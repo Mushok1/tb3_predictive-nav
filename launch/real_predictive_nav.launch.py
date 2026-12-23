@@ -45,6 +45,7 @@ def generate_launch_description():
                 'params_file': params,
                 'rviz': rviz,
                 'slam': 'true' if slam else 'false',
+                'bt_xml': LaunchConfiguration('bt_xml'),
             }.items(),
         )]
 
@@ -161,6 +162,8 @@ def generate_launch_description():
         DeclareLaunchArgument('stat_hard_dist', default_value='0.12',
                               description='safety filter: hard static limit in an emergency pinch [m]'),
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('bt_xml', default_value=os.path.join(pkg_self, 'config', 'navigate_to_pose_commit.xml'),
+                              description='Nav2 BT; default replans only if the path is blocked, the goal changes or every 5 s'),
         DeclareLaunchArgument('slam', default_value='false',
                               description='true = no preloaded map, live Cartographer SLAM'),
         DeclareLaunchArgument('residual_mode', default_value='none',
