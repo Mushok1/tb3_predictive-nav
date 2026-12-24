@@ -5,7 +5,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, GroupAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -24,12 +24,15 @@ def generate_launch_description():
 
     default_world = os.path.join(pkg_self, 'worlds', 'arena_3x3.world')
 
-    gzserver_cmd = IncludeLaunchDescription(
+    # Scoped so gzserver's 'params_file' (its own ROS params: /clock at 100 Hz instead of 10 Hz) does not
+    # clash with the Nav2 'params_file' launch argument of the including launch files.
+    gzserver_cmd = GroupAction(scoped=True, actions=[IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(pkg_gazebo_ros, 'launch', 'gzserver.launch.py')
         ),
-        launch_arguments={'world': world}.items(),
-    )
+        launch_arguments={'world': world,
+                          'params_file': os.path.join(pkg_self, 'config', 'gazebo_params.yaml')}.items(),
+    )])
 
     gzclient_cmd = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(

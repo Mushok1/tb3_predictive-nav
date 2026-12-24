@@ -2,7 +2,8 @@
 # Watch a tune_v3 candidate in Gazebo + RViz, in the same arenas as the tuning (isolated ROS domain 77,
 # own Gazebo port; never reaches the real robot). The goal evaluator then drives the robot through the
 # arena's goals and writes results/gui_tests/<cand>_<arena>_s<seed>.csv.
-#   scripts/sim_view.sh <candidate: default|7|27|...> <arena: gaps|clutter> [seed=303] [goals=16]
+#   scripts/sim_view.sh <candidate: default|7|27|...> <arena: gaps|gaps_wide|clutter> [seed=303] [goals=16]
+# Env EXTRA_LAUNCH=<launch args> is appended to the sim launch.
 # Env PARAMS_OVERRIDE=<yaml> uses another params file (relative to the package) with that candidate's horizon.
 # Stop with Ctrl+C (or close and run scripts/sim_view.sh stop).
 cd "$(dirname "$0")/.." || exit 1
@@ -38,9 +39,11 @@ fi
 case "$ARENA" in
   gaps)    SIM="scenario:=both world:=arena_gaps.world map:=walls_only world_preset:=gaps num_obstacles:=2 mode:=patrol min_speed:=0.08 max_speed:=0.20"
            GOAL_ARGS=(--goals "$PKG/config/gaps_sim_goals.yaml");;
+  gaps_wide) SIM="scenario:=both world:=arena_gaps_wide.world map:=walls_only world_preset:=gaps_wide num_obstacles:=2 mode:=patrol min_speed:=0.08 max_speed:=0.20"
+           GOAL_ARGS=(--goals "$PKG/config/gaps_sim_goals.yaml" --collision-mode body);;
   clutter) SIM="scenario:=both map:=walls_only num_obstacles:=4 mode:=bounce min_speed:=0.08 max_speed:=0.20"
            GOAL_ARGS=();;
-  *) echo "arena must be gaps or clutter"; exit 1;;
+  *) echo "arena must be gaps, gaps_wide or clutter"; exit 1;;
 esac
 
 stop_sim
@@ -50,7 +53,7 @@ L=/tmp/tb3_quick_check/view_$TAG.log
 echo "candidate $CAND ($PARAMS, horizon $HORIZON s), arena $ARENA, seed $SEED"
 trap 'echo; echo stopping...; stop_sim; exit 0' INT TERM
 setsid ros2 launch tb3_predictive_nav week6_pred.launch.py gui:=true rviz:=true seed:=$SEED $SIM \
-  params_file:="$PKG/$PARAMS" horizon_sec:=$HORIZON > "$L" 2>&1 &
+  params_file:="$PKG/$PARAMS" horizon_sec:=$HORIZON $EXTRA_LAUNCH > "$L" 2>&1 &
 t=0; until [ "$(grep -c 'Managed nodes are active' "$L")" -ge 2 ] || [ $t -gt 180 ]; do sleep 2; t=$((t+2)); done
 [ $t -gt 180 ] && { echo "sim did not come up, see $L"; stop_sim; exit 1; }
 sleep 5

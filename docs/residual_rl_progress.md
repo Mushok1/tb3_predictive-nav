@@ -385,3 +385,16 @@ Gazebo ground truth; LiDAR < 0.125 m logged as near_miss). Run headless, nice 19
 - More room around boxes cuts contacts 7 -> 2-3. Planner radius 0.16 closes 0.40 m gaps (planner failures).
 - Commit-to-route BT on its own doubles timeouts (keeps pushing at a blocked route). Kept as option only.
 - Real configs now: planner r 0.12, global inflation 0.35@5, local 0.25, original BT (default bt_xml).
+
+## 24 Dec 2026 (later): simulator clock + MPPI speed
+- **Sim clock fix**: Gazebo published /clock at 10 Hz (gazebo_ros default), so with use_sim_time the safety
+  filter (30 Hz), MPPI (20 Hz) and smoother only acted in 10 Hz steps -> robot got /cmd_vel at 9.6 Hz (jerky).
+  New `config/gazebo_params.yaml` (publish_rate 100) passed to gzserver in `sim_arena.launch.py` (scoped group):
+  /clock 92 Hz, /cmd_vel 28 Hz. All earlier sim results/tuning ran with the 10 Hz clock. Real robot unaffected.
+- **Slow driving**: MPPI itself chose slow speeds (median 0.066 m/s) with #7's tuned vx_std 0.093 / wz_std 0.28.
+  Live change to vx_std 0.2 / wz_std 0.4: median 0.18 m/s, mean 0.13 (was 0.065), >0.15 m/s 73 % of the time.
+  Saved as `results/gapwide/t7_mid_fast.yaml`. NOT yet validated for contacts and NOT in the robot configs.
+- `scripts/sim_view.sh` now has arena `gaps_wide` and env `EXTRA_LAUNCH`.
+- Next: quiet 32-goal comparison at 100 Hz clock: t7_mid vs t7_mid_fast (wide-gap arena, body contact);
+  if contacts do not rise, put vx_std 0.2 / wz_std 0.4 into config/real_candidates/tune_v3_trial007.yaml.
+  Then: waiting too long in front of obstacles (filter full stops), then robot re-test.

@@ -1,0 +1,5 @@
+# gzserver ROS params (24 Dec 2026). gazebo_ros_init publishes /clock at publish_rate (default 10 Hz);
+# with use_sim_time every timer (safety filter 30 Hz, MPPI 20 Hz, smoother 20 Hz) then only fires in 10 Hz steps.
+gazebo:
+  ros__parameters:
+    publish_rate: 100.0
