@@ -264,7 +264,7 @@ global_costmap:
       global_frame: map
       robot_base_frame: base_link
       use_sim_time: false
-      robot_radius: 0.14  # 23 Dec: planner only routes through gaps the safety filter allows
+      robot_radius: 0.12  # 24 Dec: sim test - 0.16 blocked real gaps, 0.12 + inflation 0.35@5 cut contacts 7->2-3
       resolution: 0.025
       track_unknown_space: true
       plugins:

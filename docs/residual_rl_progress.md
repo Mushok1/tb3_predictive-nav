@@ -373,3 +373,15 @@ Gazebo ground truth; LiDAR < 0.125 m logged as near_miss). Run headless, nice 19
   local inflation 0.25; new BT navigate_to_pose_commit.xml (real default via bt_xml arg): replan only on goal
   change, blocked path, or every 5 s. Sim check: BT loads and drives.
 - Next: re-test on the robot (performance power profile), A = current vs B = #7.
+
+## 24 Dec 2026: sim check of the box-gap fix (wide-gap arena, #7, 32 goals each, body-contact collisions)
+| Variant | Success | Contacts | Near-miss | Timeout | Mean time |
+|---|---|---|---|---|---|
+| #7 as tuned (planner r 0.09, inflation 0.113) | 18 | 7 | 11 | 7 | 22.4 s |
+| commit BT only | 14 | 4 | 11 | 14 | 22.7 s |
+| planner r 0.16 + inflation 0.35@5 + local 0.25 + commit BT (cbc0371) | 15 | 5 | 12 | 12 | 28.2 s |
+| planner r 0.12 + inflation 0.35@5 + local 0.25 + commit BT | 18 | 2 | 3 | 12 | 24.1 s |
+| planner r 0.12 + inflation 0.35@5 + local 0.25 + original BT | 19 | 3 | 7 | 10 | 26.4 s |
+- More room around boxes cuts contacts 7 -> 2-3. Planner radius 0.16 closes 0.40 m gaps (planner failures).
+- Commit-to-route BT on its own doubles timeouts (keeps pushing at a blocked route). Kept as option only.
+- Real configs now: planner r 0.12, global inflation 0.35@5, local 0.25, original BT (default bt_xml).
