@@ -120,7 +120,8 @@ def _setup(context, *args, **kwargs):
             executable='obstacle_detector',
             name='obstacle_detector',
             output='screen',
-            parameters=[{'use_sim_time': True}],
+            # params_file may carry an obstacle_detector section (e.g. motion_check: false)
+            parameters=[params_file, {'use_sim_time': True}],
         ),
         Node(
             package='tb3_predictive_nav',

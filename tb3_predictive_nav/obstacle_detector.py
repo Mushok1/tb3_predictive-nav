@@ -2,21 +2,31 @@
 """Week 4: Dynamic obstacle detector from 2D LaserScan.
 
 Pipeline:
-  1. Transform valid /scan points into the `odom` frame via TF2.
-  2. Subtract mapped static walls & fixed obstacles using a dilated /map occupancy mask.
-  3. Cluster remaining dynamic points using DBSCAN (or Week 4 fallback: distance threshold).
-  4. Publish RViz markers (/detected_obstacles/markers), PoseArray (/detected_obstacles/centroids),
+  1. Transform valid /scan points into the `odom` frame via TF2, using the pose at the scan's own time.
+  2. Drop everything that has not moved (`motion_check`), by comparing with the scans 1 s and 2 s ago:
+       spot was EMPTY then     -> the object moved there: keep
+       spot was OCCUPIED then  -> it is still standing there (wall, box): drop
+       spot was HIDDEN then    -> keep only an object that is fully in view; the tracker's speed / travel
+                                  limits decide. A wall sticking out from behind something is cut off on
+                                  one side, and its visible part slides along as the robot drives: drop
+     Needs no map (works in unknown environments).
+  3. Subtract mapped static walls & fixed obstacles using a dilated /map occupancy mask.
+  4. Cluster remaining dynamic points using DBSCAN (or Week 4 fallback: distance threshold).
+  5. Publish RViz markers (/detected_obstacles/markers), PoseArray (/detected_obstacles/centroids),
      and JSON (/detected_obstacles/json) for Week 5 Kalman tracking.
 """
 
 import json
 import math
-from typing import List, Tuple
+import time
+from collections import deque
+from typing import List, NamedTuple, Tuple
 
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Point, Pose, PoseArray
 from nav_msgs.msg import OccupancyGrid
+from rclpy.clock import Clock, ClockType
 from rclpy.duration import Duration
 from rclpy.node import Node
 from rclpy.qos import (
@@ -107,6 +117,51 @@ def threshold_cluster_2d(points: np.ndarray, jump_dist: float, min_samples: int)
     return labels
 
 
+class PastScan(NamedTuple):
+    """A scan kept for the motion check: sensor pose in odom, turn rate, and ranges (NaN = no return)."""
+    t: float
+    x: float
+    y: float
+    yaw: float
+    w: float
+    ranges: np.ndarray
+    a_min: float
+    a_inc: float
+
+
+def compare_with_past(points: np.ndarray, past: PastScan, margin: float, pad_rad: float):
+    """Per point: was this spot (empty, occupied) when `past` was taken? Neither = hidden or no return.
+
+    Empty: `past` looked straight through it, i.e. the closest return within +-pad_rad of its bearing lies
+    at least `margin` behind it. Occupied: a return within +-pad_rad lies within `margin` of its distance.
+    """
+    dx, dy = points[:, 0] - past.x, points[:, 1] - past.y
+    dist = np.hypot(dx, dy)
+    centre = np.rint((np.arctan2(dy, dx) - past.yaw - past.a_min) / past.a_inc).astype(np.int64)
+    pad = max(1, int(math.ceil(pad_rad / past.a_inc)))
+    near = past.ranges[(centre[:, None] + np.arange(-pad, pad + 1)) % past.ranges.size]
+    closest = np.min(np.where(np.isnan(near), np.inf, near), axis=1)
+    empty = np.isfinite(closest) & (closest > dist + margin)
+    with np.errstate(invalid='ignore'):
+        occupied = np.any(np.abs(near - dist[:, None]) <= margin, axis=1)
+    return empty, occupied
+
+
+def scan_segments(points: np.ndarray, beams: np.ndarray, n_beams: int, a_inc: float, ranges: np.ndarray) -> np.ndarray:
+    """Label runs of neighbouring beams that hit one continuous surface (scan-ordered points)."""
+    n = points.shape[0]
+    if n == 0:
+        return np.empty((0,), dtype=np.int64)
+    step = np.hypot(*(points - np.roll(points, 1, axis=0)).T)
+    gap = (beams - np.roll(beams, 1)) % n_beams
+    limit = 0.05 + 2.0 * a_inc * np.minimum(ranges, np.roll(ranges, 1))
+    new_seg = (step > limit) | (gap > 3)
+    labels = np.cumsum(new_seg)
+    if not new_seg[0]:                     # first and last beam are neighbours: one surface across the seam
+        labels[labels == labels[-1]] = labels[0]
+    return labels
+
+
 def dilate_mask(mask: np.ndarray, radius_cells: int) -> np.ndarray:
     """Binary morphological dilation with a circular structuring element of radius_cells."""
     if radius_cells <= 0:
@@ -142,6 +197,14 @@ class ObstacleDetectorNode(Node):
         self.declare_parameter('dbscan_min_samples', 3)
         self.declare_parameter('max_cluster_diameter', 0.65)
         self.declare_parameter('radial_offset_m', 0.04)
+        # Motion check (see module docstring)
+        self.declare_parameter('motion_check', True)          # False = old behaviour: every cluster is tracked
+        self.declare_parameter('motion_lookback_sec', [1.0, 2.0])
+        self.declare_parameter('motion_margin_m', 0.10)       # range difference that counts as a change
+        self.declare_parameter('motion_pad_deg', 2.0)         # bearing tolerance (pose error, beam spacing)
+        self.declare_parameter('motion_min_fraction', 0.3)    # share of an object's points that decides
+        self.declare_parameter('scan_skew_sec', 0.1)          # one LiDAR turn; widens the tolerance when turning
+        self.declare_parameter('tf_wait_sec', 0.25)           # wait this long for the pose at the scan's time
 
         self.odom_frame = str(self.get_parameter('odom_frame').value)
         self.map_frame = str(self.get_parameter('map_frame').value)
@@ -155,6 +218,16 @@ class ObstacleDetectorNode(Node):
         self.dbscan_min_samples = int(self.get_parameter('dbscan_min_samples').value)
         self.max_cluster_diameter = float(self.get_parameter('max_cluster_diameter').value)
         self.radial_offset_m = float(self.get_parameter('radial_offset_m').value)
+
+        self.motion_check = bool(self.get_parameter('motion_check').value)
+        self.motion_lookback = [float(v) for v in self.get_parameter('motion_lookback_sec').value]
+        self.motion_margin = float(self.get_parameter('motion_margin_m').value)
+        self.motion_pad = math.radians(float(self.get_parameter('motion_pad_deg').value))
+        self.motion_min_fraction = float(self.get_parameter('motion_min_fraction').value)
+        self.scan_skew = float(self.get_parameter('scan_skew_sec').value)
+        self.tf_wait = float(self.get_parameter('tf_wait_sec').value)
+        self._history: deque = deque()
+        self._pending: deque = deque(maxlen=5)
 
         # Static map state
         self._map_mask = None
@@ -182,9 +255,13 @@ class ObstacleDetectorNode(Node):
         self.pose_pub = self.create_publisher(PoseArray, '/detected_obstacles/centroids', 10)
         self.json_pub = self.create_publisher(String, '/detected_obstacles/json', 10)
 
+        # Scans wait here until the pose at their own time has arrived (wall clock: independent of /clock rate)
+        self.create_timer(0.02, self._process_pending, clock=Clock(clock_type=ClockType.STEADY_TIME))
+
         self.get_logger().info(
             f'ObstacleDetector ready | method={self.method} | eps={self.dbscan_eps:.2f}m | '
-            f'min_samples={self.dbscan_min_samples} | wall_clearance={self.wall_clearance_m:.2f}m'
+            f'min_samples={self.dbscan_min_samples} | wall_clearance={self.wall_clearance_m:.2f}m | '
+            f'motion_check={self.motion_check}'
         )
 
     def _map_cb(self, msg: OccupancyGrid) -> None:
@@ -247,6 +324,70 @@ class ObstacleDetectorNode(Node):
         return pts_odom[keep]
 
     def _scan_cb(self, msg: LaserScan) -> None:
+        self._pending.append((msg, time.monotonic()))
+        self._process_pending()
+
+    def _process_pending(self) -> None:
+        """Process waiting scans in order, each with the robot pose at the moment it was taken.
+
+        Using the newest pose instead swings every wall sideways while the robot turns.
+        """
+        while self._pending:
+            msg, received = self._pending[0]
+            stamp = Time.from_msg(msg.header.stamp)
+            if self.tf_buffer.can_transform(self.odom_frame, msg.header.frame_id, stamp):
+                self._pending.popleft()
+                self._process_scan(msg, stamp)
+            elif time.monotonic() - received > self.tf_wait:
+                self._pending.popleft()    # no pose for that moment: cannot tell what moved
+                self.get_logger().warn(
+                    f'No robot pose for the scan time within {self.tf_wait:.2f} s: scan skipped, moving obstacles '
+                    'may be missed (slow network?)', throttle_duration_sec=5.0)
+            else:
+                return
+
+    def _moving_points(self, pts: np.ndarray, beams: np.ndarray, ranges: np.ndarray, now: PastScan) -> np.ndarray:
+        """Mask of the points on objects that moved, or that may have (see step 2 of the module docstring)."""
+        n = pts.shape[0]
+        empty, occupied = np.zeros(n, dtype=bool), np.zeros(n, dtype=bool)
+        for lookback in self.motion_lookback:
+            past = min(self._history, key=lambda h: abs(now.t - lookback - h.t), default=None)
+            if past is None or abs(now.t - lookback - past.t) > 0.3 * lookback:
+                continue
+            pad = self.motion_pad + self.scan_skew * (abs(now.w) + abs(past.w))
+            was_empty, was_occupied = compare_with_past(pts, past, self.motion_margin, pad)
+            empty |= was_empty
+            occupied |= was_occupied
+        if np.count_nonzero(empty) > 0.5 * n:
+            # Most of the room cannot have moved: the robot's own pose jumped (picked up, wheels slipped)
+            self._history.clear()
+            empty[:], occupied[:] = False, False
+
+        labels = scan_segments(pts, beams, now.ranges.size, now.a_inc, ranges)
+        keep = np.zeros(n, dtype=bool)
+        for lab in np.unique(labels):
+            idx = np.flatnonzero(labels == lab)
+            need = max(2.0, self.motion_min_fraction * idx.size)
+            if np.count_nonzero(empty[idx]) >= need:
+                keep[idx] = True
+            elif np.count_nonzero(occupied[idx]) < need and self._fully_in_view(idx, labels, beams, now.ranges):
+                keep[idx] = True
+        return keep
+
+    @staticmethod
+    def _fully_in_view(idx: np.ndarray, labels: np.ndarray, beams: np.ndarray, scan: np.ndarray) -> bool:
+        """True if the beams next to both ends of a segment pass behind it (nothing in front cuts it off)."""
+        first = idx[labels[idx - 1] != labels[idx]]
+        last = idx[labels[(idx + 1) % labels.size] != labels[idx]]
+        if first.size != 1 or last.size != 1:
+            return False
+        for end, side in ((beams[first[0]], -1), (beams[last[0]], 1)):
+            beside = scan[(end + side) % scan.size]
+            if beside < scan[end] + 0.05:      # NaN (no return) compares False: open space
+                return False
+        return True
+
+    def _process_scan(self, msg: LaserScan, stamp: Time) -> None:
         ranges = np.asarray(msg.ranges, dtype=np.float64)
         angles = msg.angle_min + np.arange(ranges.size, dtype=np.float64) * msg.angle_increment
         r_min = max(self.min_scan_range, float(msg.range_min))
@@ -262,11 +403,9 @@ class ObstacleDetectorNode(Node):
         xs = r_valid * np.cos(a_valid)
         ys = r_valid * np.sin(a_valid)
 
-        # 1. Transform /scan points into odom frame
+        # 1. Transform /scan points into odom frame (pose at the scan's own time)
         try:
-            tf_odom_scan = self.tf_buffer.lookup_transform(
-                self.odom_frame, msg.header.frame_id, Time(), timeout=Duration(seconds=0.05)
-            )
+            tf_odom_scan = self.tf_buffer.lookup_transform(self.odom_frame, msg.header.frame_id, stamp)
         except TransformException:
             return
 
@@ -279,10 +418,27 @@ class ObstacleDetectorNode(Node):
         oy = ty + xs * s + ys * c
         pts_odom = np.column_stack((ox, oy))
 
-        # 2. Subtract mapped static walls & fixed obstacles
+        # 2. Drop everything that has not moved since the scans 1-2 s ago
+        if self.motion_check:
+            t = stamp.nanoseconds * 1e-9
+            if self._history and t < self._history[-1].t:     # time jumped back (sim reset, bag loop)
+                self._history.clear()
+            w = 0.0
+            if self._history:
+                last = self._history[-1]
+                turn = math.atan2(math.sin(yaw - last.yaw), math.cos(yaw - last.yaw))
+                w = turn / max(t - last.t, 0.05)
+            now = PastScan(t, tx, ty, yaw, w, np.where(valid, ranges, np.nan),
+                           float(msg.angle_min), float(msg.angle_increment))
+            pts_odom = pts_odom[self._moving_points(pts_odom, np.flatnonzero(valid), r_valid, now)]
+            self._history.append(now)
+            while t - self._history[0].t > 1.4 * max(self.motion_lookback):
+                self._history.popleft()
+
+        # 3. Subtract mapped static walls & fixed obstacles
         dyn_pts = self._filter_static_map(pts_odom)
 
-        # 3. Cluster dynamic points (DBSCAN or Week 4 threshold fallback)
+        # 4. Cluster dynamic points (DBSCAN or Week 4 threshold fallback)
         if dyn_pts.shape[0] == 0:
             self._publish_results(msg.header.stamp, dyn_pts, [])
             return

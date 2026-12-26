@@ -61,6 +61,7 @@ def generate_launch_description():
             'wall_clearance_m': 0.18,
             'dbscan_eps': 0.22,
             'dbscan_min_samples': 3,
+            'motion_check': ParameterValue(LaunchConfiguration('motion_check'), value_type=bool),
         }],
     )
 
@@ -171,6 +172,9 @@ def generate_launch_description():
                                           "(pass-through test), 'policy' (trained model)"),
         DeclareLaunchArgument('residual_model', default_value='',
                               description='SAC .zip for residual_mode:=policy'),
+        DeclareLaunchArgument('motion_check', default_value='true',
+                              description='only objects standing where the LiDAR recently saw empty space can count '
+                                          'as moving (walls / boxes never do); false = old behaviour'),
         DeclareLaunchArgument('min_moving_speed', default_value='0.08',
                               description='tracks slower than this [m/s] are static (no prediction, no '
                                           'dynamic margin); real LiDAR jitter makes boxes look 0.03-0.08 m/s'),

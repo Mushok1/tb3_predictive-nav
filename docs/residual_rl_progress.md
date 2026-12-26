@@ -398,3 +398,26 @@ Gazebo ground truth; LiDAR < 0.125 m logged as near_miss). Run headless, nice 19
 - Next: quiet 32-goal comparison at 100 Hz clock: t7_mid vs t7_mid_fast (wide-gap arena, body contact);
   if contacts do not rise, put vx_std 0.2 / wz_std 0.4 into config/real_candidates/tune_v3_trial007.yaml.
   Then: waiting too long in front of obstacles (filter full stops), then robot re-test.
+
+## 26 Dec 2026: walls / boxes mistaken for moving obstacles
+- Cause: the tracker followed the centre of the visible wall piece (slides as the robot drives), and scans were
+  placed with the newest pose instead of the pose at scan time. A false track became a disc of up to 0.32 m radius.
+- Fix in `obstacle_detector.py` (`motion_check`, default on, no map needed): compare with the scans 1 s / 2 s ago;
+  keep objects standing where space was empty, drop those already there; hidden before = only if fully in view.
+  Scan-time pose; scans without a pose within 0.25 s are skipped with a warning. Robot launch: `motion_check:=false` = off.
+- Offline test `scripts/test_wall_tracks.py` (~7 s): scans with a false moving obstacle 12-76 % -> 0-0.7 %;
+  real cylinder within 1 m recognised 38-46 % -> 62-75 %.
+- Full sim (t7_mid_fast, wide gaps, `results/gapwide/run_walls.sh`), STOPPED EARLY by request:
+
+| Run (16 goals) | Reached | Contacts | Timeouts | False moving obstacle | Cylinder < 1 m seen |
+|---|---|---|---|---|---|
+| old, seed 303 (GUI, 6 cores) | 14 | 1 | 1 | not recorded | - |
+| new, seed 303 | 13 | 0 | 3 | 0.1 % | 52 % |
+| old, seed 505 | 10 | 4 | 2 | 8.3 % | 46 % |
+| new, seed 505 | incomplete | - | - | 0 % | 56 % |
+
+- False tracks are confirmed gone; whether goals / time improve is NOT shown yet. Not tested on the robot.
+- Another simulator (workspace turtlebot3_ws_test_combo, domain 52) overlapped the last runs.
+- Offline, a travel limit of 0.1 m instead of 0.2 m halves the recognition delay (2 -> 1 s) at ~0 false tracks: to try.
+- Next: rerun `results/gapwide/run_walls.sh` (it repeats only new seed 505), the user's other observed flaws,
+  waiting too long at obstacles, vx_std 0.2 into the #7 robot config, robot re-test.
