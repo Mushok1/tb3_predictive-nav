@@ -135,7 +135,10 @@ def select_safe_velocity(
         stat_ok |= (min_stat >= narrow_dist) & (np.abs(vs) <= narrow_v + 1e-6)
 
     # 3. Pass through Nav2 command untouched whenever it is space-time safe
-    if min_dyn[0] >= dyn_safe_dist and stat_ok[0]:
+    #    (a circular Burger rotating in place cannot move closer to static walls,
+    #    so pure in-place turns only need dynamic safety — prevents corner deadlocks;
+    #    merged from goi/maze-10x10 alongside test2's narrow-passage mode).
+    if min_dyn[0] >= dyn_safe_dist and (stat_ok[0] or abs(v_nav) <= 0.015):
         return float(v_nav), float(w_nav), False
 
     # 4. Otherwise pick the closest safe candidate to (v_nav, w_nav)

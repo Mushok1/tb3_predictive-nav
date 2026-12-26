@@ -40,6 +40,14 @@ def _setup(context, *args, **kwargs):
         world = os.path.join(pkg_self, 'worlds', 'arena_3x3_open.world')
         map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3_open.yaml')
         include_fixed_boxes = False
+    elif scenario == 'tight_35cm':
+        world = os.path.join(pkg_self, 'worlds', 'tight_corridor_35cm.world')
+        map_yaml = os.path.join(pkg_self, 'maps', 'tight_corridor_35cm.yaml')
+        include_fixed_boxes = True
+        num_obstacles = 0
+        pool_size = 0
+        if params_file == os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml'):
+            params_file = os.path.join(pkg_self, 'config', 'nav2_mppi_tight_35cm_test2.yaml')
     else:
         world = os.path.join(pkg_self, 'worlds', 'arena_3x3.world')
         map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
@@ -120,7 +128,8 @@ def _setup(context, *args, **kwargs):
             executable='obstacle_detector',
             name='obstacle_detector',
             output='screen',
-            parameters=[{'use_sim_time': True}],
+            # params_file may carry an obstacle_detector section (e.g. wall_clearance_m)
+            parameters=[params_file, {'use_sim_time': True}],
         ),
         Node(
             package='tb3_predictive_nav',
@@ -171,7 +180,7 @@ def generate_launch_description():
     default_params = os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml')
     return LaunchDescription([
         DeclareLaunchArgument('scenario', default_value='moving',
-                              description="'moving', 'both', or 'fixed'"),
+                              description="'moving', 'both', 'fixed', or 'tight_35cm'"),
         DeclareLaunchArgument('num_obstacles', default_value='3'),
         DeclareLaunchArgument('seed', default_value='42'),
         DeclareLaunchArgument('mode', default_value='patrol'),
