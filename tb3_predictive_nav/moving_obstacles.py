@@ -91,6 +91,47 @@ PATROL_LANES_GAPS = [
     ((-1.20,  0.55), ( 1.20,  0.55)),  # north of the row
     (( 1.20, -0.45), (-1.20, -0.45)),  # south of the row
 ]
+
+# worlds/complex_gauntlet.world: 6.0 x 6.0 m multi-zone arena with 35-45 cm doorways,
+# cluttered static boxes, central crossroads island, and 62-68 cm east bypass.
+COMPLEX_GAUNTLET_WALLS: List[Tuple[float, float, float, float]] = [
+    ( 0.00,  3.05, 6.20, 0.10),
+    ( 0.00, -3.05, 6.20, 0.10),
+    ( 3.05,  0.00, 0.10, 6.00),
+    (-3.05,  0.00, 0.10, 6.00),
+]
+COMPLEX_GAUNTLET_BOXES: List[Tuple[float, float, float, float]] = [
+    # Dividers
+    ( 0.000, -2.690, 0.60, 0.62),
+    ( 0.000, -1.410, 0.60, 1.22),
+    (-2.625, -0.575, 0.75, 0.45),
+    (-0.175, -0.575, 3.35, 0.45),
+    ( 2.115, -0.575, 0.53, 0.45),
+    (-2.600,  1.175, 0.80, 0.45),
+    (-0.710,  1.175, 2.22, 0.45),
+    ( 1.585,  1.175, 1.47, 0.45),
+    ( 0.000,  1.850, 0.30, 0.90),
+    # Clutter boxes, pillars, baffles, central island
+    (-1.350, -2.150, 0.26, 0.26),
+    (-1.550, -1.200, 0.90, 0.24),
+    ( 1.250, -1.350, 0.32, 0.32),
+    ( 2.200, -2.150, 0.34, 0.34),
+    ( 0.950, -2.650, 0.26, 0.26),
+    ( 0.000,  0.300, 0.40, 0.36),
+    (-1.150,  2.180, 0.28, 0.28),
+    (-2.350,  2.200, 0.28, 0.28),
+    ( 1.950,  2.380, 0.24, 0.50),
+]
+PATROL_LANES_COMPLEX_GAUNTLET = [
+    ((-2.55,  0.72), ( 2.55,  0.72)),  # hub EW upper
+    (( 2.55, -0.10), (-2.55, -0.10)),  # hub EW lower
+    (( 2.66, -2.55), ( 2.66,  2.55)),  # east express vertical crossing
+    (( 0.62, -1.74), ( 2.50, -1.74)),  # SE crate room EW
+    ((-2.55,  2.68), ( 1.55,  2.68)),  # north corridor EW
+    ((-2.55, -1.67), (-0.62, -1.67)),  # SW slalom EW
+    (( 0.625, 0.05), ( 0.625, 2.00)),  # through the 45 cm Hub->NE doorway
+    ((-2.01,  1.78), (-2.01,  0.58)),  # through the 38 cm Hub->NW doorway
+]
 def make_cylinder_sdf(name: str, radius: float, height: float) -> str:
     """Return a kinematic non-gravity SDF cylinder visible to Gazebo LiDAR."""
     return f"""<?xml version="1.0"?>
@@ -159,8 +200,9 @@ class MovingObstaclesNode(Node):
         self.declare_parameter('max_speed', 0.20)
         self.declare_parameter('seed', 42)
         self.declare_parameter('mode', 'bounce')  # 'bounce' or 'patrol'
-        self.declare_parameter('world_preset', 'auto')  # 'auto', 'crossroads', 'slalom', 'gaps', 'gaps_wide'
+        self.declare_parameter('world_preset', 'auto')  # 'auto', 'crossroads', 'slalom', 'gaps', 'gaps_wide', 'complex_gauntlet'
         self.declare_parameter('include_fixed_boxes', True)
+        self.declare_parameter('arena_half', ARENA_HALF)
         self.declare_parameter('cylinder_radius', 0.08)
         self.declare_parameter('cylinder_height', 0.40)
         self.declare_parameter('update_rate', 20.0)
@@ -177,6 +219,7 @@ class MovingObstaclesNode(Node):
         self.mode = str(self.get_parameter('mode').value).strip().lower()
         self.world_preset = str(self.get_parameter('world_preset').value).strip().lower()
         self.include_fixed_boxes = bool(self.get_parameter('include_fixed_boxes').value)
+        self.arena_half = float(self.get_parameter('arena_half').value)
         self.radius = float(self.get_parameter('cylinder_radius').value)
         self.height = float(self.get_parameter('cylinder_height').value)
         self.update_rate = float(self.get_parameter('update_rate').value)
@@ -185,10 +228,14 @@ class MovingObstaclesNode(Node):
             float(self.get_parameter('robot_spawn_y').value),
         )
 
+        self.arena_walls: List[Tuple[float, float, float, float]] = []
         if self.world_preset == 'gaps':
             self.fixed_boxes = GAPS_BOXES
         elif self.world_preset == 'gaps_wide':
             self.fixed_boxes = GAPS_WIDE_BOXES
+        elif self.world_preset == 'complex_gauntlet':
+            self.fixed_boxes = COMPLEX_GAUNTLET_BOXES
+            self.arena_walls = COMPLEX_GAUNTLET_WALLS
         else:
             self.fixed_boxes = FIXED_BOXES if self.include_fixed_boxes else []
         self.rng = random.Random(self.seed)
@@ -228,7 +275,7 @@ class MovingObstaclesNode(Node):
         )
 
     def _point_clear(self, x: float, y: float, existing: List[CylinderObstacle]) -> bool:
-        limit = ARENA_HALF - self.radius - WALL_MARGIN
+        limit = self.arena_half - self.radius - WALL_MARGIN
         if abs(x) > limit or abs(y) > limit:
             return False
         # Keep clear of robot initial spawn so trial never starts in collision
@@ -254,6 +301,9 @@ class MovingObstaclesNode(Node):
                 lanes = list(PATROL_LANES_SLALOM)
             elif self.world_preset in ('gaps', 'gaps_wide'):
                 lanes = list(PATROL_LANES_GAPS)
+                self.rng.shuffle(lanes)
+            elif self.world_preset == 'complex_gauntlet':
+                lanes = list(PATROL_LANES_COMPLEX_GAUNTLET)
                 self.rng.shuffle(lanes)
             else:
                 lanes = list(PATROL_LANES_BOTH if self.include_fixed_boxes else PATROL_LANES_OPEN)
@@ -292,7 +342,7 @@ class MovingObstaclesNode(Node):
             return obstacles
 
         # Default: 'bounce' mode
-        limit = ARENA_HALF - self.radius - WALL_MARGIN
+        limit = self.arena_half - self.radius - WALL_MARGIN
         for i in range(self.num_obstacles):
             placed = False
             for _ in range(500):
@@ -423,7 +473,7 @@ class MovingObstaclesNode(Node):
         obs.x += obs.vx * dt
         obs.y += obs.vy * dt
 
-        limit = ARENA_HALF - obs.radius - WALL_MARGIN
+        limit = self.arena_half - obs.radius - WALL_MARGIN
         if obs.x > limit:
             obs.x = limit
             obs.vx = -abs(obs.vx)
@@ -538,6 +588,8 @@ class MovingObstaclesNode(Node):
             # static boxes (cx, cy, size_x, size_y), for exact contact checks in the goal evaluator
             'boxes': [list(bx) for bx in self.fixed_boxes],
         }
+        if self.arena_walls:
+            payload['walls'] = [list(w) for w in self.arena_walls]
         gt_msg = String()
         gt_msg.data = json.dumps(payload)
         self.gt_pub.publish(gt_msg)

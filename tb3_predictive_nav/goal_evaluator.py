@@ -106,8 +106,9 @@ class GoalEvaluator(Node):
         return math.hypot(dx, dy)
 
     def _body_clearance(self, px: float, py: float) -> float:
-        d = min(self._rect_dist(px, py, *w) for w in self.ARENA_WALLS)
         gt = self._gt or {}
+        walls = gt.get('walls') or self.ARENA_WALLS
+        d = min(self._rect_dist(px, py, *w) for w in walls)
         for b in gt.get('boxes', []):
             d = min(d, self._rect_dist(px, py, *b))
         for o in gt.get('obstacles', []):
@@ -434,10 +435,15 @@ def main(args=None) -> None:
             # Keep trials independent in simulation: if collision/failure occurred, reset Burger upright
             if do_sim_reset and (not row['success']) and idx < len(goals):
                 next_g = goals[idx]
-                if math.hypot(next_g['x'] - (-1.10), next_g['y'] - (-1.10)) > 0.8:
-                    rx, ry, ryaw = -1.10, -1.10, 0.0
-                else:
-                    rx, ry, ryaw = 1.10, 1.10, 3.14
+                reset_poses = data.get('reset_poses') or [
+                    {'x': -1.10, 'y': -1.10, 'yaw': 0.0},
+                    {'x': 1.10, 'y': 1.10, 'yaw': 3.14},
+                ]
+                chosen = max(
+                    reset_poses,
+                    key=lambda rp: math.hypot(next_g['x'] - float(rp['x']), next_g['y'] - float(rp['y'])),
+                )
+                rx, ry, ryaw = float(chosen['x']), float(chosen['y']), float(chosen.get('yaw', 0.0))
                 node.get_logger().info(f'Resetting robot upright to ({rx:.2f}, {ry:.2f}) before Goal {idx + 1}...')
                 node.reset_sim_robot(rx, ry, ryaw)
             else:

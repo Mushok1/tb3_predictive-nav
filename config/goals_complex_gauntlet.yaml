@@ -1,0 +1,24 @@
+# Multi-zone evaluation legs for worlds/complex_gauntlet.world (6.0 x 6.0 m).
+# Every leg crosses tight 35-45 cm doorways, cluttered static boxes, and patrolling cylinders.
+reset_poses:
+  - {x: -2.25, y: -2.25, yaw: 0.00}
+  - {x:  1.35, y:  0.30, yaw: 3.14}
+  - {x: -1.35, y:  0.30, yaw: 0.00}
+
+goals:
+  # 1. SW slalom -> 36 cm East gate -> SE room
+  - {x:  0.72, y: -2.20, yaw:  0.00}
+  # 2. SE clutter -> 35 cm doorway or 62 cm East lane -> Hub East
+  - {x:  1.35, y:  0.30, yaw:  1.57}
+  # 3. Hub East -> 45 cm guarded doorway or East bypass -> NE pocket
+  - {x:  1.30, y:  2.15, yaw:  1.57}
+  # 4. NE pocket -> 37 cm baffle bypass or south loop -> NW pocket (crosses north_ew lane)
+  - {x: -1.75, y:  2.55, yaw:  3.14}
+  # 5. NW pocket -> 38 cm guarded doorway -> Hub West
+  - {x: -1.35, y:  0.30, yaw: -1.57}
+  # 6. Hub West -> cross central crossroads island -> SE East lane
+  - {x:  2.66, y: -1.25, yaw: -1.57}
+  # 7. SE East lane -> full cross-arena back to NW corner
+  - {x: -2.60, y:  1.75, yaw:  2.50}
+  # 8. NW corner -> 38 cm & 40 cm doorways -> SW spawn
+  - {x: -2.25, y: -2.25, yaw:  0.00}

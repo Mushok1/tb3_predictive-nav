@@ -36,6 +36,11 @@ def _setup(context, *args, **kwargs):
     residual_mode = LaunchConfiguration('residual_mode').perform(context).strip().lower()
     residual_model = LaunchConfiguration('residual_model').perform(context)
 
+    x_pose = '-1.10'
+    y_pose = '-1.10'
+    arena_half = 1.50
+    walls_only_map = os.path.join(pkg_self, 'maps', 'arena_3x3_open.yaml')
+
     if scenario == 'moving':
         world = os.path.join(pkg_self, 'worlds', 'arena_3x3_open.world')
         map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3_open.yaml')
@@ -48,6 +53,16 @@ def _setup(context, *args, **kwargs):
         pool_size = 0
         if params_file == os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml'):
             params_file = os.path.join(pkg_self, 'config', 'nav2_mppi_tight_35cm_test2.yaml')
+    elif scenario == 'complex_gauntlet':
+        world = os.path.join(pkg_self, 'worlds', 'complex_gauntlet.world')
+        map_yaml = os.path.join(pkg_self, 'maps', 'complex_gauntlet.yaml')
+        walls_only_map = os.path.join(pkg_self, 'maps', 'complex_gauntlet_walls_only.yaml')
+        include_fixed_boxes = True
+        x_pose = '-2.25'
+        y_pose = '-2.25'
+        arena_half = 3.00
+        if params_file == os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml'):
+            params_file = os.path.join(pkg_self, 'config', 'nav2_mppi_complex_gauntlet.yaml')
     else:
         world = os.path.join(pkg_self, 'worlds', 'arena_3x3.world')
         map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3.yaml')
@@ -59,11 +74,12 @@ def _setup(context, *args, **kwargs):
     # map:=walls_only uses the open-arena map, so boxes are unknown and must be found by LiDAR.
     world_override = LaunchConfiguration('world').perform(context).strip()
     map_override = LaunchConfiguration('map').perform(context).strip()
-    world_preset = LaunchConfiguration('world_preset').perform(context).strip() or 'auto'
+    default_preset = 'complex_gauntlet' if scenario == 'complex_gauntlet' else 'auto'
+    world_preset = LaunchConfiguration('world_preset').perform(context).strip() or default_preset
     if world_override:
         world = os.path.join(pkg_self, 'worlds', world_override)
     if map_override == 'walls_only':
-        map_yaml = os.path.join(pkg_self, 'maps', 'arena_3x3_open.yaml')
+        map_yaml = walls_only_map
     elif map_override:
         map_yaml = map_override
 
@@ -76,6 +92,8 @@ def _setup(context, *args, **kwargs):
                 'use_sim_time': 'true',
                 'gui': gui,
                 'world': world,
+                'x_pose': x_pose,
+                'y_pose': y_pose,
             }.items(),
         ),
         TimerAction(
@@ -114,6 +132,9 @@ def _setup(context, *args, **kwargs):
                             'min_speed': min_speed,
                             'max_speed': max_speed,
                             'include_fixed_boxes': include_fixed_boxes,
+                            'arena_half': arena_half,
+                            'robot_spawn_x': float(x_pose),
+                            'robot_spawn_y': float(y_pose),
                             'world_preset': world_preset,
                             'pool_size': pool_size,
                         }],
@@ -180,7 +201,7 @@ def generate_launch_description():
     default_params = os.path.join(pkg_self, 'config', 'nav2_mppi_pred.yaml')
     return LaunchDescription([
         DeclareLaunchArgument('scenario', default_value='moving',
-                              description="'moving', 'both', 'fixed', or 'tight_35cm'"),
+                              description="'moving', 'both', 'fixed', 'tight_35cm', or 'complex_gauntlet'"),
         DeclareLaunchArgument('num_obstacles', default_value='3'),
         DeclareLaunchArgument('seed', default_value='42'),
         DeclareLaunchArgument('mode', default_value='patrol'),
