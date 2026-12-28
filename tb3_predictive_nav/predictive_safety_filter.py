@@ -83,6 +83,7 @@ def select_safe_velocity(
     stat_hard_dist: float,
     narrow_dist: float = 0.0,
     narrow_v: float = 0.0,
+    allow_sliding: bool = False,
 ) -> Tuple[float, float, bool]:
     """Pure vectorized Space-Time VO selector returning (v_out, w_out, intervened).
 
@@ -90,6 +91,10 @@ def select_safe_velocity(
     stat_safe_dist but still >= narrow_dist is allowed when it drives slowly (|v| <= narrow_v),
     so the robot can creep through gaps narrower than 2 * stat_safe_dist. Nav2's own heading at
     the narrow speed is added as a candidate so the filter slows the robot instead of steering it.
+
+    allow_sliding: when the robot already is closer to something static than stat_safe_dist, commands that
+    do not bring it any closer (driving along or away) are allowed, down to stat_hard_dist. Without it every
+    command counts as unsafe there, even steering away, and the filter turns the robot at full rate.
     """
     narrow = narrow_dist > 0.0 and narrow_v > 0.0
     extra_v = [float(np.clip(v_nav, -narrow_v, narrow_v))] if narrow else []
@@ -131,6 +136,10 @@ def select_safe_velocity(
         min_stat = np.min(dist_s, axis=(1, 2))
 
     stat_ok = min_stat >= stat_safe_dist
+    if allow_sliding and static_pts_odom.shape[0] > 0:
+        here = float(np.min(np.hypot(static_pts_odom[:, 0] - rx, static_pts_odom[:, 1] - ry)))
+        if here < stat_safe_dist:
+            stat_ok |= min_stat >= max(stat_hard_dist, here - 0.002)
     if narrow:
         stat_ok |= (min_stat >= narrow_dist) & (np.abs(vs) <= narrow_v + 1e-6)
 
@@ -182,6 +191,8 @@ class PredictiveSafetyFilterNode(Node):
         # <= narrow_speed (0 = off). Lets it pass gaps narrower than 2 * stat_safe_dist.
         self.declare_parameter('narrow_dist', 0.0)  # e.g. 0.135; off until validated
         self.declare_parameter('narrow_speed', 0.07)
+        # Inside stat_safe_dist: allow commands that do not get any closer (off until validated)
+        self.declare_parameter('allow_sliding', False)
         # Tracks slower than this are NOT treated as moving obstacles (real LiDAR jitter gives static
         # boxes 0.03-0.08 m/s of fake speed); their scan points stay in the static check instead.
         self.declare_parameter('min_dyn_speed', 0.0)
@@ -200,6 +211,7 @@ class PredictiveSafetyFilterNode(Node):
         self.stat_hard_dist = float(self.get_parameter('stat_hard_dist').value)
         self.narrow_dist = float(self.get_parameter('narrow_dist').value)
         self.narrow_speed = float(self.get_parameter('narrow_speed').value)
+        self.allow_sliding = bool(self.get_parameter('allow_sliding').value)
         self.cmd_timeout = float(self.get_parameter('cmd_timeout_sec').value)
         self.track_timeout = float(self.get_parameter('track_timeout_sec').value)
         self.min_track_hits = int(self.get_parameter('min_track_hits').value)
@@ -350,6 +362,7 @@ class PredictiveSafetyFilterNode(Node):
             stat_hard_dist=self.stat_hard_dist,
             narrow_dist=self.narrow_dist,
             narrow_v=self.narrow_speed,
+            allow_sliding=self.allow_sliding,
         )
 
         out = Twist()

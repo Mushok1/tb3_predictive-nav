@@ -421,3 +421,14 @@ Gazebo ground truth; LiDAR < 0.125 m logged as near_miss). Run headless, nice 19
 - Offline, a travel limit of 0.1 m instead of 0.2 m halves the recognition delay (2 -> 1 s) at ~0 false tracks: to try.
 - Next: rerun `results/gapwide/run_walls.sh` (it repeats only new seed 505), the user's other observed flaws,
   waiting too long at obstacles, vx_std 0.2 into the #7 robot config, robot re-test.
+
+## 28 Dec 2026: wall fix confirmed in full sim; sliding rule does not help
+| 32 goals (seeds 303/505, t7_mid_fast) | Reached | Contacts | Timeouts | Near-miss | Mean time |
+|---|---|---|---|---|---|
+| old detector (303 = GUI run) | 24 | 5 | 3 | 5 | - |
+| motion check (`wallnew`) | 25 | 1 | 6 | 4 | 20.4 s |
+| + safety filter `allow_sliding` (`slide`) | 24 | 2 | 6 | 8 | 21.3 s |
+- `allow_sliding` (inside stat_safe_dist, allow commands that do not get closer) fixes a real flaw in isolation, but
+  gives no gain in full sim and more near-misses: stays OFF by default (also on the robot).
+- Timeouts: robot drives 1.5-7 m in 60 s, i.e. it turns back / detours rather than standing still all the time.
+- Filter windows with a tracked moving obstacle hold ~2/3 of all overrides (slide: 5626 of 7994): look there next.
