@@ -432,3 +432,16 @@ Gazebo ground truth; LiDAR < 0.125 m logged as near_miss). Run headless, nice 19
   gives no gain in full sim and more near-misses: stays OFF by default (also on the robot).
 - Timeouts: robot drives 1.5-7 m in 60 s, i.e. it turns back / detours rather than standing still all the time.
 - Filter windows with a tracked moving obstacle hold ~2/3 of all overrides (slide: 5626 of 7994): look there next.
+
+### 28 Dec 2026 (later): why goals time out, from full recordings (`record_run.py`, `analyse_run.py`, `stops.py`)
+Correction to the note above: the robot DOES stand still for long stretches (25% of the recorded run), and only ~10% of that
+is due to a moving cylinder. Causes: (1) parked 0.2-0.3 m beside the goal (PathAngle / GoalAngle critics switch at 0.5 / 0.4 m);
+(2) at gap corners MPPI wants ~0.14 m clearance, the filter 0.162 m -> held for up to 50 s; (3) moving cylinders were recognised
+late (0.2 m travel gate) -> both contacts of `fit`.
+| t7_mid_fast + ... (seeds 505, 303) | Goals | Reached | Contacts | Timeouts | Near-miss |
+|---|---|---|---|---|---|
+| nothing (`wallnew`, `rec`) | 48 | 38 | 1 | 9 | 7 |
+| `t7_fit`: stat_safe_dist 0.14, GoalAngle threshold 0.18 | 32 | 29 | 2 | 1 | 13 |
+| `t7_fit2`: + travel gate 0.1 m, PathAngle threshold 0.18 | 32 | 31 | 0 | 1 | 12 |
+Settings were chosen on these seeds; check on unseen seeds 707 / 808 (`fit2val`, `oldval`) running. Not in the robot configs.
+Sim note: AMCL is 3-9 cm off here (map -> odom), so compare routes with boxes in the odom frame.

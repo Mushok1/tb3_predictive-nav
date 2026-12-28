@@ -1,0 +1,17 @@
+goal_idx,target_x,target_y,target_yaw,nav2_status,collision,success,elapsed_sec,path_length_m,min_clearance_m,min_body_clearance_m,near_miss
+1,-0.68,1.05,1.57,SUCCEEDED,False,True,35.08,4.663,0.15,0.067,False
+2,0.9,-1.1,-1.0,TIMEOUT,False,False,60.0,3.249,0.144,0.061,False
+3,0.36,1.1,1.57,SUCCEEDED,False,True,43.78,4.237,0.152,0.053,False
+4,-1.1,-1.0,3.14,SUCCEEDED,False,True,21.3,3.027,0.149,0.062,False
+5,1.1,1.05,0.8,TIMEOUT,False,False,60.0,2.618,0.161,0.06,False
+6,-0.2,-1.05,-1.57,SUCCEEDED,False,True,5.1,0.845,0.348,0.231,False
+7,-1.15,0.6,2.0,SUCCEEDED,False,True,16.32,2.339,0.148,0.054,False
+8,0.4,-0.6,0.0,SUCCEEDED,False,True,32.21,3.689,0.124,0.06,True
+9,-0.68,1.05,1.57,TIMEOUT,False,False,60.0,3.613,0.135,0.056,False
+10,0.9,-1.1,-1.0,SUCCEEDED,False,True,34.51,2.351,0.147,0.054,False
+11,0.36,1.1,1.57,SUCCEEDED,False,True,18.28,2.673,0.154,0.089,False
+12,-1.1,-1.0,3.14,SUCCEEDED,False,True,20.06,3.012,0.149,0.057,False
+13,1.1,1.05,0.8,SUCCEEDED,False,True,17.77,3.003,0.138,0.058,False
+14,-0.2,-1.05,-1.57,SUCCEEDED,False,True,23.84,3.301,0.121,0.058,True
+15,-1.15,0.6,2.0,SUCCEEDED,False,True,41.28,4.351,0.129,0.059,False
+16,0.4,-0.6,0.0,SUCCEEDED,False,True,43.14,5.104,0.12,0.043,True
