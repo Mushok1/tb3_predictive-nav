@@ -443,5 +443,12 @@ late (0.2 m travel gate) -> both contacts of `fit`.
 | nothing (`wallnew`, `rec`) | 48 | 38 | 1 | 9 | 7 |
 | `t7_fit`: stat_safe_dist 0.14, GoalAngle threshold 0.18 | 32 | 29 | 2 | 1 | 13 |
 | `t7_fit2`: + travel gate 0.1 m, PathAngle threshold 0.18 | 32 | 31 | 0 | 1 | 12 |
-Settings were chosen on these seeds; check on unseen seeds 707 / 808 (`fit2val`, `oldval`) running. Not in the robot configs.
+Settings were chosen on these seeds, so checked on unseen seeds 707 / 808 (`replay_contacts.py` for the contacts):
+| Unseen seeds, 32 goals each | Reached | Contacts | Timeouts | Near-miss | Mean time, all goals |
+|---|---|---|---|---|---|
+| old settings (`oldval`) | 26 | 2 | 4 | 3 | 27.3 s |
+| `t7_fit2` (`fit2val`) | 28 | 4 | 0 | 14 | 20.9 s |
+Timeout gain confirmed; contact rate not shown to be equal (all runs: old 3/80, fit2 4/64). All 6 contacts here (old and new) are
+the same case: a cylinder that never yields squeezes the robot against a box / wall; it was tracked as moving in time, and none
+is a contact with a box. Filter and MPPI pull in opposite directions there. Next: leave the squeeze early. Not in the robot configs.
 Sim note: AMCL is 3-9 cm off here (map -> odom), so compare routes with boxes in the odom frame.
